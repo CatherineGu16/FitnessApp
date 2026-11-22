@@ -1,0 +1,108 @@
+@import 'tailwindcss';
+
+/* Theme tokens: dark by default, `.light` on <html> switches. Use as bg-surface, text-muted, etc. */
+:root {
+  --bg: #0b0d10;
+  --surface: #15181d;
+  --surface-2: #1f232a;
+  --line: #2a2f37;
+  --fg: #f2f4f7;
+  --muted: #9aa3af;
+  --accent: #34d399;
+  --on-accent: #052e22;
+  --danger: #f87171;
+  --gold: #fbbf24;
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root.light {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eceef2;
+  --line: #d9dde3;
+  --fg: #111418;
+  --muted: #5b6573;
+  --accent: #059669;
+  --on-accent: #ffffff;
+  --danger: #dc2626;
+  --gold: #b45309;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-gold: var(--gold);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* Hide number spinners; we have our own big steppers. */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+@utility tap {
+  @apply min-h-12 min-w-12 select-none active:scale-[0.97] transition-transform;
+}
+
+@utility card {
+  @apply rounded-2xl bg-surface border border-line;
+}
+
+@utility btn {
+  @apply tap inline-flex items-center justify-center gap-2 rounded-xl px-4 font-semibold;
+}
+
+@utility btn-primary {
+  @apply btn bg-accent text-on-accent;
+}
+
+@utility btn-ghost {
+  @apply btn bg-surface-2 text-fg;
+}
+
+@utility input {
+  @apply min-h-12 w-full rounded-xl border border-line bg-surface-2 px-3 outline-none focus:border-accent;
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}

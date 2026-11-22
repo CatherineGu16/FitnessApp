@@ -1,0 +1,127 @@
+# Fitness Rep Tracker — Plan
+
+Mobile-first **web app** (PWA) for logging sets and seeing, at a glance in the gym, what you did last time, your best, and what to start with today. Designed for phone screens first; scales up to a desktop layout from the same code. Installable to the phone home screen ("Add to Home Screen") so it opens full-screen like an app, and works offline.
+
+## Decisions
+
+| Area | Choice |
+|---|---|
+| Framework | React + TypeScript + Vite |
+| App shell | PWA via `vite-plugin-pwa` (offline cache, installable, full-screen) |
+| Routing | React Router |
+| Styling | Tailwind CSS, mobile-first breakpoints, dark/light themes |
+| Local storage | IndexedDB via Dexie (offline-first; source of truth in the browser) |
+| Cloud backup/sync | Your own **private GitHub repo** via GitHub REST API (CORS-enabled, called directly from the browser) |
+| Auth | GitHub fine-grained Personal Access Token |
+| State | Zustand (UI state) + Dexie live queries |
+| Charts | Recharts |
+| Drag-to-reorder | dnd-kit (touch + mouse) |
+| Search | Fuse.js (fuzzy) |
+| Tests | Vitest + React Testing Library; Playwright for mobile-viewport smoke tests |
+| Hosting | GitHub Pages from this public repo (built by a GitHub Actions workflow); serves app code only, never data |
+
+Node: Vite 5 runs on the installed Node 18; upgrading to Node 22 (`mise use node@22`) lets us use the current Vite.
+
+## Features
+
+### Core (requested)
+1. **Exercise library** — seeded with ~60 common exercises; add/edit/delete custom ones.
+2. **Two grouping modes** (toggle at top of list):
+   - **Body part:** Upper (Chest, Back, Shoulders, Arms), Lower (Quads, Hamstrings, Glutes, Calves), Abs/Core, Full body/Cardio
+   - **Movement:** Push, Pull, Legs (Squat/Hinge), Core, Other
+   - Each exercise carries both tags, so switching is instant. User can re-tag any exercise.
+3. **Editable sorting** — reorder groups (drag), sort within a group by: custom order (drag), A–Z, most recent, most used. Collapsible groups; choices persist.
+4. **Search** — always-visible search bar, fuzzy match on name/aliases ("bench" → Bench Press, Incline Bench), searches across all groups.
+5. **Quick logging** — tap exercise → reps & weight steppers **prefilled with last set** → one tap "Log set". Edit/delete any set.
+6a. **Sessions** — every set is recorded inside a session (one gym visit):
+   - **Start session** from the home screen: empty ("Quick session") or from a template.
+   - Logging a set with no active session auto-starts one, so it never gets in the way.
+   - Active-session bar pinned at the bottom: elapsed time, exercises done, total sets/volume, "Finish".
+   - Add any exercise mid-session (search); reorder or remove exercises in the session.
+   - Session survives closing the tab/phone lock — reopening resumes it. Sessions idle for 4h+ prompt "Finish or keep going?".
+   - **Finish** → summary: duration, exercises, sets, total volume, PRs hit; optional session note. "Save as template" from any session.
+   - **History**: sessions listed by date; tap to view/edit sets; delete a session.
+   - "Last" / "Start" suggestions use the most recent *session* containing that exercise (all its sets, not just one).
+6. **Personal records** — per exercise: most reps (any weight), heaviest weight, best reps at each weight, estimated 1RM (Epley). New PR gets a subtle highlight.
+7. **Progressive-overload glance** — every list row shows:
+   `Bench Press   Last 135lb × 8   Best 140lb × 8   ▶ Start 135lb × 9`
+   "Start" = last top set, +1 rep (or +weight once a rep ceiling like 12 is hit; ceiling editable).
+
+### Added (you selected)
+8. **Weight per set** — **lb by default**, toggle to kg in Settings. Weights are stored with their unit and converted for display, so switching never corrupts history. Stepper increments: 5 lb / 2.5 kg (editable). Bodyweight exercises can log reps only (or +added weight).
+9. **Workout templates** — e.g. "Push Day": ordered exercise list → start → step through exercises with the same quick-log UI; session saved as history.
+10. **Progress charts** — per exercise: top-set weight, reps, est. 1RM over time (4w / 3m / 1y / all).
+11. **Favorites / pinning** — star exercises; pinned section at top of the list.
+12. **Private GitHub repo sync** — see below.
+
+## Screens
+
+Phone: bottom tab bar. Desktop (≥1024px): left sidebar + two-pane list/detail.
+
+1. **Exercises** — "Start session" button, search, Body part | Movement toggle, pinned section, grouped rows with Last / Best / Start.
+2. **Exercise detail** — big "Start with" card, steppers + Log set, this session's sets, PR card, mini chart, history.
+3. **Sessions** — active session view, templates list, session history, finish summary.
+4. **Progress** — pick an exercise → full chart + PR timeline.
+5. **Settings** — grouping/sort defaults, units, rep ceiling, manage exercises & categories, theme, GitHub sync.
+
+UI principles: large touch targets (min 48px, one-handed), dark mode default + light, minimal text, vibration on log (where supported), safe-area insets for iPhone notch, no more than 2 taps from opening the app to logging a set.
+
+## Data model (IndexedDB / Dexie)
+
+- `exercises` — id, name, aliases, bodyPart, subGroup, movement, isBodyweight, isFavorite, sortIndex, isCustom, updatedAt, deleted
+- `sets` — id, exerciseId, sessionId, performedAt, reps, weight, unit, updatedAt, deleted
+- `sessions` — id, templateId?, startedAt, endedAt? (null = active), exerciseOrder, note, updatedAt, deleted
+- `outbox` — id, table, recordId, op (upsert/delete), queuedAt, attempts (pending changes waiting to sync)
+- `templates` — id, name, ordered exerciseIds, updatedAt, deleted
+- `settings` — grouping mode, sort mode, group order, units, rep ceiling
+- PRs are computed (memoized) from `sets`, not stored separately.
+
+All records use UUIDs + `updatedAt` + soft-delete so sync can merge.
+
+## GitHub sync design
+
+- You create a **private** repo (e.g. `fitness-data`). This app's code repo is public and **never** holds workout data or tokens.
+- "Login with git key" = **fine-grained PAT** limited to *only* that repo with *Contents: read/write*. (Browsers can't use SSH keys; a PAT is the equivalent. "Sign in with GitHub" via OAuth is a possible later upgrade but needs a small backend for the token exchange.)
+- Token handling in the browser (no OS keychain available):
+  - Default: kept for the browser session only; re-enter when the session ends.
+  - Optional "Remember on this device" checkbox → stored in IndexedDB on that device, with a clear warning.
+  - Never written to synced files, exports, logs, or URLs. "Disconnect" wipes it.
+  - Strict Content-Security-Policy, no third-party scripts/analytics, to minimize XSS risk to the token.
+  - Narrow PAT scope limits damage if leaked to one data repo.
+- Data files: `data/exercises.json`, `data/sessions.json`, `data/templates.json`, `data/settings.json`, and `data/sets/YYYY-MM.json` (split by month so every file stays small).
+- Sync: pull file + `sha` → merge per record by `updatedAt` (last write wins, tombstones for deletes) → push with `sha`; on conflict, re-pull and retry.
+- Triggers: app open, session finished, coming back online, manual "Sync now".
+
+### Offline saving (store locally until connection returns)
+- Every entry is written to IndexedDB **first**, instantly — the network is never on the critical path of logging a set.
+- Each change is also added to the `outbox`. When online, the outbox is flushed to GitHub in batches; entries are removed only after GitHub confirms the write.
+- Connectivity detection: `online`/`offline` events + a real check (GitHub API reachable), since gym Wi-Fi often "connects" without internet.
+- Retry with backoff (e.g. 5s → 30s → 2m → 10m) while online but failing; auto-flush on reconnect, app open, and tab focus. Background Sync API used where supported (Android/Chrome); iOS falls back to sync-on-open.
+- Status pill in the header: ✓ Synced · ⏳ 12 changes pending · ⚠ Offline — saved on this device · ✕ Sync error (tap for details / retry).
+- Works with no GitHub connection at all: the outbox simply holds changes until you connect.
+- Data durability: request `navigator.storage.persist()` so the browser won't evict data; prompt to install to home screen (iOS Safari may clear site data for non-installed sites unused for ~7 days). Manual JSON export as a last-resort backup.
+- Offline app shell: service worker caches the app so it opens with no signal.
+- Setup screen validates the token, confirms the repo is **private** (refuses public repos), and shows last sync time.
+
+## Phases
+
+Status (2026-11-21): phases 0–8 implemented, 52 automated tests passing. Remaining: push to GitHub, enable Pages, and do the usability pass at the gym.
+
+| # | Milestone | Done when |
+|---|---|---|
+| 0 | Setup: Vite + React + TS, Tailwind, PWA plugin, ESLint/Prettier, Vitest, `.gitignore` | Runs locally; opens on your phone over local network |
+| 1 | Data layer (Dexie) + seed library + schema versioning | Unit tests for queries pass |
+| 2 | Exercises screen: grouping toggle, sorting/reorder, search, favorites | Can find any exercise in <3s |
+| 3 | Logging + PRs + Last/Best/Start rows | Log a set in ≤2 taps; PR/1RM/start-suggestion tests pass |
+| 4 | Sessions (start/resume/finish, history, summary) + templates | Run a full "Push Day" session; resumes after closing the tab |
+| 5 | Progress charts | Charts render smoothly for 1y of data |
+| 6 | Outbox + GitHub private-repo sync | Log sets in airplane mode → reconnect → all synced; phone + desktop converge; merge tests pass |
+| 7 | Polish: dark/light, offline install, empty states, accessibility, app icon | Usability pass at the gym |
+| 8 | Desktop layout (two-pane) + deploy to static host | Usable in desktop browser; installed on phone |
+
+## Resolved settings
+
+- Default unit: **lb**, toggle to kg in Settings
+- Rep ceiling before suggesting more weight: **12** (editable in Settings)
+- Body-part groups: **as listed above**, sub-groups collapsible
+- Hosting: **GitHub Pages**
