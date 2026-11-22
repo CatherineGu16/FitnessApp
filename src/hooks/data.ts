@@ -54,6 +54,8 @@ export function usePendingCount(): number {
 export interface ExerciseSummary {
   /** Top set of the most recent session before the active one. */
   last?: NormSet
+  /** Every set from the most recent session before the active one. */
+  lastSets: NormSet[]
   lastAt?: number
   best?: NormSet
   start?: Suggestion
@@ -74,6 +76,7 @@ export function summarize(
   const last = topSet(prev)
   return {
     last,
+    lastSets: prev,
     lastAt: prev[0]?.performedAt,
     best: bestSet(all),
     start: suggestStart(last, {
@@ -145,3 +148,10 @@ export function usePRsInSession(session: Session | null | undefined, settings: S
   }, [session?.id, session?.updatedAt, settings.unit])
 }
 
+
+/** Prefill for the next set: copy the last set from this session, else the last set from the previous session. */
+export function nextSetDefaults(summary: ExerciseSummary | undefined, isBodyweight: boolean, unit: 'lb' | 'kg') {
+  const seed = summary?.current.at(-1) ?? summary?.lastSets.at(-1)
+  if (seed) return { weight: seed.weight, reps: seed.reps }
+  return { weight: isBodyweight ? 0 : unit === 'lb' ? 45 : 20, reps: 8 }
+}

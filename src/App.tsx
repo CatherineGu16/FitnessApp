@@ -3,7 +3,7 @@ import { createHashRouter, Navigate, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
 import { ExerciseDetail } from './screens/ExerciseDetail'
 import { ExercisesLayout } from './screens/ExercisesScreen'
-import { SessionScreen } from './screens/SessionScreen'
+import { HomeScreen } from './screens/HomeScreen'
 import { applyTheme, useUI } from './store/ui'
 
 // The gym-floor screens load immediately; the rest are split out (all are cached offline by the service worker).
@@ -19,12 +19,13 @@ const router = createHashRouter([
   {
     element: <Layout />,
     children: [
+      { path: '/', element: <HomeScreen /> },
       {
-        path: '/',
+        path: '/exercises',
         element: <ExercisesLayout />,
-        children: [{ path: 'exercises/:id', element: <ExerciseDetail /> }],
+        children: [{ path: ':id', element: <ExerciseDetail /> }],
       },
-      { path: '/session', element: <SessionScreen /> },
+      { path: '/session', element: <Navigate to="/" replace /> },
       { path: '/sessions', element: <L><HistoryScreen /></L> },
       { path: '/sessions/:id', element: <L><SessionDetail /></L> },
       { path: '/progress', element: <L><ProgressScreen /></L> },

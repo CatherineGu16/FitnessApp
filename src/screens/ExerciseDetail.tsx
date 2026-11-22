@@ -9,7 +9,7 @@ import { db } from '../db/db'
 import { logSet, toggleFavorite } from '../db/repo'
 import { MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { SetEntry } from '../db/types'
-import { summarize, useActiveSession, useExercise, useSettings } from '../hooks/data'
+import { nextSetDefaults, summarize, useActiveSession, useExercise, useSettings } from '../hooks/data'
 import { formatDate, formatSet } from '../lib/format'
 import { detectPRs, norm, progressSeries, records, type PRKind } from '../lib/stats'
 import { attempt, toast } from '../store/ui'
@@ -42,18 +42,13 @@ export function ExerciseDetail() {
   const [editingExercise, setEditingExercise] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  // Prefill: last set from this session → suggested start → last top set → defaults.
+  // Prefill by copying your last set (this session, else last session).
   const prefillKey = `${id}|${unit}|${summary ? 'ready' : 'loading'}`
   useEffect(() => {
     if (!summary) return
-    const seed = summary.current.at(-1) ?? summary.start ?? summary.last
-    if (seed) {
-      setWeight(seed.weight)
-      setReps(seed.reps)
-    } else {
-      setWeight(ex?.isBodyweight ? 0 : unit === 'lb' ? 45 : 20)
-      setReps(8)
-    }
+    const seed = nextSetDefaults(summary, !!ex?.isBodyweight, unit)
+    setWeight(seed.weight)
+    setReps(seed.reps)
     // Only re-seed when the exercise or unit changes, not after every logged set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillKey])
@@ -63,7 +58,7 @@ export function ExerciseDetail() {
     return (
       <div className="p-4">
         <Empty title="Exercise not found">
-          <Link to="/" className="text-accent">
+          <Link to="/exercises" className="text-accent">
             Back to exercises
           </Link>
         </Empty>

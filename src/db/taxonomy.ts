@@ -32,3 +32,14 @@ export const MOVEMENTS: { key: Movement; label: string }[] = [
   { key: 'core', label: 'Core' },
   { key: 'other', label: 'Other' },
 ]
+
+/** Areas shown on the home screen ("last time you trained arms…"). Legs merges the lower-body sub-groups. */
+export const AREAS: { key: string; label: string; subGroups: SubGroup[] }[] = [
+  { key: 'chest', label: 'Chest', subGroups: ['chest'] },
+  { key: 'back', label: 'Back', subGroups: ['back'] },
+  { key: 'shoulders', label: 'Shoulders', subGroups: ['shoulders'] },
+  { key: 'arms', label: 'Arms', subGroups: ['arms'] },
+  { key: 'legs', label: 'Legs', subGroups: ['quads', 'hamstrings', 'glutes', 'calves'] },
+  { key: 'abs', label: 'Abs', subGroups: ['abs'] },
+  { key: 'full', label: 'Full body / Cardio', subGroups: ['fullBody', 'cardio'] },
+]

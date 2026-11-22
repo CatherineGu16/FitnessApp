@@ -11,15 +11,16 @@ import {
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMemo, useState } from 'react'
-import { Outlet, useNavigate, useParams } from 'react-router'
+import { Outlet, useParams } from 'react-router'
 import { EditExerciseSheet } from '../components/EditExerciseSheet'
 import { ExerciseRow } from '../components/ExerciseRow'
 import { ChevronIcon, GripIcon, PlusIcon, SearchIcon, XIcon } from '../components/Icons'
 import { Empty, PageHeader, Segmented, SyncPill } from '../components/ui'
-import { reorderExercises, startSession, toggleFavorite, updateSettings } from '../db/repo'
+import { reorderExercises, toggleFavorite, updateSettings } from '../db/repo'
 import type { Exercise, GroupingMode, SortMode } from '../db/types'
 import { useActiveSession, useAllSets, useExercises, useSettings, useSummaries, type ExerciseSummary } from '../hooks/data'
 import { groupExercises, type Usage } from '../lib/grouping'
+import { doneFirst } from '../lib/history'
 import { buildIndex, searchExercises } from '../lib/search'
 import { attempt, useUI } from '../store/ui'
 
@@ -57,7 +58,6 @@ function ExercisesList() {
   const summaries = useSummaries(exercises, sets, settings, active?.id)
   const { collapsed, toggleCollapsed } = useUI()
   const { id: selectedId } = useParams()
-  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [reordering, setReordering] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -79,7 +79,8 @@ function ExercisesList() {
     () => sections.flatMap((s) => s.groups.flatMap((g) => g.exercises)).filter((e) => e.isFavorite),
     [sections],
   )
-  const results = query.trim() ? searchExercises(index, query) : null
+  // Search: exercises you've done before come first.
+  const results = query.trim() ? doneFirst(searchExercises(index, query), (id) => summaries.get(id)?.usage.lastAt || undefined) : null
 
   const onDragEnd = (e: DragEndEvent) => {
     if (!exercises || !e.over || e.active.id === e.over.id) return
@@ -114,12 +115,6 @@ function ExercisesList() {
           </>
         }
       />
-
-      {!active && (
-        <button className="btn-primary mb-3 w-full" onClick={() => void attempt(() => startSession()).then((s) => s && navigate('/session'))}>
-          Start session
-        </button>
-      )}
 
       <label className="relative mb-3 block">
         <SearchIcon className="absolute top-3.5 left-3 text-muted" width={20} height={20} />

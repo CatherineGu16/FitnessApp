@@ -10,8 +10,8 @@ import { ChartIcon, DumbbellIcon, GearIcon, HistoryIcon, PlayIcon } from './Icon
 import { Toasts } from './ui'
 
 const TABS = [
-  { to: '/', label: 'Exercises', icon: DumbbellIcon, end: false, match: (p: string) => p === '/' || p.startsWith('/exercises') },
-  { to: '/session', label: 'Session', icon: PlayIcon, match: (p: string) => p === '/session' },
+  { to: '/', label: 'Today', icon: PlayIcon, match: (p: string) => p === '/' },
+  { to: '/exercises', label: 'Exercises', icon: DumbbellIcon, match: (p: string) => p.startsWith('/exercises') },
   { to: '/sessions', label: 'History', icon: HistoryIcon, match: (p: string) => p.startsWith('/sessions') },
   { to: '/progress', label: 'Progress', icon: ChartIcon, match: (p: string) => p.startsWith('/progress') },
   { to: '/settings', label: 'Settings', icon: GearIcon, match: (p: string) => p.startsWith('/settings') },
@@ -44,9 +44,9 @@ export function Layout() {
           {active && <IdlePrompt sessionId={active.id} startedAt={active.startedAt} />}
           <Outlet />
           {/* Room for the fixed session bar + tab bar on phones */}
-          <div className={active && pathname !== '/session' ? 'h-36 lg:h-20' : 'h-20 lg:h-0'} />
+          <div className={active && pathname !== '/' ? 'h-36 lg:h-20' : 'h-20 lg:h-0'} />
         </main>
-        {active && pathname !== '/session' && <ActiveSessionBar />}
+        {active && pathname !== '/' && <ActiveSessionBar />}
         <nav aria-label="Tabs" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
           <div className="flex">
             {TABS.map((t) => (
@@ -82,7 +82,7 @@ function ActiveSessionBar() {
     <>
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 px-3 pb-2 lg:bottom-4 lg:left-56">
         <div className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-accent/40 bg-surface-2 p-2 shadow-xl">
-          <button className="flex min-h-12 flex-1 items-center gap-3 px-2 text-left" onClick={() => navigate('/session')}>
+          <button className="flex min-h-12 flex-1 items-center gap-3 px-2 text-left" onClick={() => navigate('/')}>
             <span className="relative flex h-3 w-3">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
               <span className="relative inline-flex h-3 w-3 rounded-full bg-accent" />
@@ -90,7 +90,7 @@ function ActiveSessionBar() {
             <span>
               <span className="block font-bold tabular-nums">{formatDuration(now - session.startedAt)}</span>
               <span className="text-xs text-muted">
-                {session.exerciseOrder.length} exercises · {setCount ?? 0} sets
+                {session.exerciseOrder.length} {session.exerciseOrder.length === 1 ? 'exercise' : 'exercises'} · {setCount ?? 0} {setCount === 1 ? 'set' : 'sets'}
               </span>
             </span>
           </button>

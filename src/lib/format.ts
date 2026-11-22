@@ -4,8 +4,13 @@ const num = (w: number) => (Number.isInteger(w) ? String(w) : w.toFixed(1))
 
 /** "135 lb × 8", "BW × 15", or "BW+25 × 8" for bodyweight exercises with added weight. */
 export function formatSet(s: { weight: number; reps: number }, unit: Unit, isBodyweight = false): string {
-  if (isBodyweight) return s.weight > 0 ? `BW+${num(s.weight)} × ${s.reps}` : `BW × ${s.reps}`
-  return `${num(s.weight)} ${unit} × ${s.reps}`
+  return `${weightLabel(s.weight, unit, isBodyweight)} × ${s.reps}`
+}
+
+/** "135 lb", "BW", or "BW+25". */
+export function weightLabel(weight: number, unit: Unit, isBodyweight = false): string {
+  if (isBodyweight) return weight > 0 ? `BW+${num(weight)}` : 'BW'
+  return `${num(weight)} ${unit}`
 }
 
 export function formatNumber(n: number): string {
@@ -49,4 +54,17 @@ export function formatRelative(t: number): string {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`
   return formatDate(t)
+}
+
+/** Compact list of sets: "135 lb × 8, 8 · 130 lb × 7" (consecutive sets at the same weight are merged). */
+export function formatSetList(sets: { weight: number; reps: number }[], unit: Unit, isBodyweight = false): string {
+  const runs: { weight: number; reps: number[] }[] = []
+  for (const s of sets) {
+    const last = runs.at(-1)
+    if (last && last.weight === s.weight) last.reps.push(s.reps)
+    else runs.push({ weight: s.weight, reps: [s.reps] })
+  }
+  return runs
+    .map((r) => `${weightLabel(r.weight, unit, isBodyweight)} × ${r.reps.join(', ')}`)
+    .join(' · ')
 }

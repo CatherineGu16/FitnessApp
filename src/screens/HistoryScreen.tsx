@@ -92,10 +92,10 @@ function TemplateList() {
   const start = async (t: Template) => {
     if (active) {
       toast('Finish your current session first', 'error')
-      navigate('/session')
+      navigate('/')
       return
     }
-    if (await attempt(() => startSession(t.id))) navigate('/session')
+    if (await attempt(() => startSession(t.id))) navigate('/')
   }
 
   return (

@@ -46,7 +46,7 @@ function Form({ exercise, onDone }: { exercise?: Exercise; onDone: () => void })
     if (!confirm(`Delete "${exercise.name}"? Its logged sets stay in your session history.`)) return
     if ((await attempt(() => deleteExercise(exercise.id))) === undefined) return
     onDone()
-    navigate('/')
+    navigate('/exercises')
   }
 
   return (
