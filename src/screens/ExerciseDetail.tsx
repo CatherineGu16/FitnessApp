@@ -1,37 +1,51 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { EditExerciseSheet } from '../components/EditExerciseSheet'
-import { ChevronIcon, EditIcon, StarIcon, TrophyIcon } from '../components/Icons'
+import { EditIcon, StarIcon, TrophyIcon, XIcon } from '../components/Icons'
 import { SetEditorSheet } from '../components/SetEditorSheet'
-import { Empty, PageHeader, Stepper } from '../components/ui'
+import { SetInputs } from '../components/SetInputs'
+import { Empty, PageHeader, Segmented } from '../components/ui'
 import { db } from '../db/db'
 import { logSet, toggleFavorite } from '../db/repo'
 import { MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
-import type { SetEntry } from '../db/types'
-import { nextSetDefaults, summarize, useActiveSession, useExercise, useSettings } from '../hooks/data'
+import type { ExerciseKind, SetEntry } from '../db/types'
+import { nextSetDefaults, summarize, useExercise, useSettings, useToday } from '../hooks/data'
+import { useCloseExercise } from '../hooks/navigation'
 import { formatDate, formatSet } from '../lib/format'
-import { detectPRs, norm, progressSeries, records, type PRKind } from '../lib/stats'
+import { dayKey, detectPRs, HOLD_STEP, metricLabel, norm, progressSeries, records, type Metric, type PRKind, type ProgressPoint } from '../lib/stats'
 import { attempt, toast } from '../store/ui'
 
 const ProgressChart = lazy(() => import('../components/ProgressChart'))
 
-const PR_LABELS: Record<PRKind, string> = { weight: 'Heaviest weight', reps: 'Most reps', e1rm: 'Best est. 1RM' }
+const prLabel = (pr: PRKind, kind: ExerciseKind) =>
+  pr === 'weight' ? (kind === 'assisted' ? 'Least assistance' : 'Heaviest weight') : pr === 'reps' ? (kind === 'time' ? 'Longest hold' : 'Most reps') : 'Best est. 1RM'
 
+const KIND_LABELS: Record<ExerciseKind, string> = { weight: '', bodyweight: 'Bodyweight', assisted: 'Assisted', time: 'Timed' }
+
+/** Chart metrics that mean something for this exercise. */
+function metricsFor(kind: ExerciseKind, points: ProgressPoint[]): Metric[] {
+  if (kind === 'time') return ['maxReps']
+  if (kind === 'assisted') return ['topWeight', 'maxReps']
+  if (kind === 'bodyweight' && points.every((p) => p.topWeight === 0)) return ['maxReps']
+  return ['topWeight', 'maxReps', 'e1rm']
+}
+
+/** One exercise: log sets, records, progress chart and history. Shown in a flyout over the home list. */
 export function ExerciseDetail() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
+  const close = useCloseExercise()
   const ex = useExercise(id)
   const settings = useSettings()
-  const active = useActiveSession()
+  const today = useToday()
   const rawSets = useLiveQuery(
     async () =>
       (await db.sets.where('[exerciseId+performedAt]').between([id, -Infinity], [id, Infinity]).toArray()).filter((s) => !s.deleted),
     [id],
   )
   const summary = useMemo(
-    () => (ex && rawSets ? summarize(ex, rawSets, settings, active?.id) : undefined),
-    [ex, rawSets, settings, active?.id],
+    () => (ex && rawSets ? summarize(ex, rawSets, settings, today) : undefined),
+    [ex, rawSets, settings, today],
   )
   const unit = settings.unit
   const step = settings.weightStep[unit]
@@ -41,12 +55,13 @@ export function ExerciseDetail() {
   const [editing, setEditing] = useState<SetEntry | null>(null)
   const [editingExercise, setEditingExercise] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [metric, setMetric] = useState<Metric>('topWeight')
 
-  // Prefill by copying your last set (this session, else last session).
+  // Prefill by copying your last set (today, else your last workout).
   const prefillKey = `${id}|${unit}|${summary ? 'ready' : 'loading'}`
   useEffect(() => {
     if (!summary) return
-    const seed = nextSetDefaults(summary, !!ex?.isBodyweight, unit)
+    const seed = nextSetDefaults(summary, ex?.kind ?? 'weight', unit)
     setWeight(seed.weight)
     setReps(seed.reps)
     // Only re-seed when the exercise or unit changes, not after every logged set.
@@ -58,17 +73,28 @@ export function ExerciseDetail() {
     return (
       <div className="p-4">
         <Empty title="Exercise not found">
-          <Link to="/exercises" className="text-accent">
+          <button className="text-accent" onClick={close}>
             Back to exercises
-          </Link>
+          </button>
         </Empty>
       </div>
     )
 
-  const bw = ex.isBodyweight
-  const recs = records(summary.all)
-  const points = progressSeries(summary.all)
-  const currentRaw = rawSets.filter((s) => s.sessionId === active?.id).sort((a, b) => a.performedAt - b.performedAt)
+  const kind = ex.kind
+  const recs = records(summary.all, kind)
+  const points = progressSeries(summary.all, kind)
+  const metrics = metricsFor(kind, points)
+  const chartMetric: Metric = metrics.includes(metric) ? metric : metrics[0]
+  const startSub = !summary.start
+    ? 'First time'
+    : summary.start.reason === 'weight'
+      ? kind === 'assisted'
+        ? `−${step} ${unit} assist`
+        : `+${step} ${unit}`
+      : kind === 'time'
+        ? `+${HOLD_STEP}s`
+        : '+1 rep'
+  const todayRaw = rawSets.filter((s) => dayKey(s.performedAt) === today).sort((a, b) => a.performedAt - b.performedAt)
 
   const onLog = async () => {
     setSaving(true)
@@ -77,23 +103,23 @@ export function ExerciseDetail() {
     setSaving(false)
     if (!set) return
     navigator.vibrate?.(25)
-    const prs = detectPRs(norm(set, unit), previous)
+    const prs = detectPRs(norm(set, unit), previous, kind)
     if (prs.length) {
       navigator.vibrate?.([30, 60, 30])
-      toast(`🏆 New PR — ${prs.map((p) => PR_LABELS[p]).join(' · ')}`, 'pr')
+      toast(`🏆 New PR — ${prs.map((p) => prLabel(p, kind)).join(' · ')}`, 'pr')
     }
   }
 
-  // Past sessions, newest first, excluding the active one.
-  const history = groupBySession(rawSets.filter((s) => s.sessionId !== active?.id)).slice(0, 10)
+  // Past workouts, newest first, excluding today.
+  const history = groupByDay(rawSets.filter((s) => dayKey(s.performedAt) !== today))
 
   return (
-    <div className="px-4 lg:mx-auto lg:max-w-2xl">
+    <div>
       <PageHeader
         title={ex.name}
         back={
-          <button aria-label="Back" className="tap -ml-3 grid place-items-center lg:hidden" onClick={() => navigate(-1)}>
-            <ChevronIcon dir="left" />
+          <button aria-label="Close" className="tap -ml-3 grid place-items-center rounded-full hover:bg-surface-2" onClick={close}>
+            <XIcon />
           </button>
         }
         right={
@@ -101,12 +127,12 @@ export function ExerciseDetail() {
             <button
               aria-label={ex.isFavorite ? 'Unpin' : 'Pin'}
               aria-pressed={ex.isFavorite}
-              className={`tap grid place-items-center ${ex.isFavorite ? 'text-gold' : 'text-muted'}`}
+              className={`tap grid place-items-center rounded-full hover:bg-surface-2 ${ex.isFavorite ? 'text-gold' : 'text-muted hover:text-fg'}`}
               onClick={() => void attempt(() => toggleFavorite(ex.id))}
             >
               <StarIcon filled={ex.isFavorite} />
             </button>
-            <button aria-label="Edit exercise" className="tap grid place-items-center text-muted" onClick={() => setEditingExercise(true)}>
+            <button aria-label="Edit exercise" className="tap grid place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg" onClick={() => setEditingExercise(true)}>
               <EditIcon />
             </button>
           </>
@@ -114,41 +140,32 @@ export function ExerciseDetail() {
       />
       <p className="-mt-2 mb-3 text-sm text-muted">
         {SUB_GROUP_LABELS[ex.subGroup]} · {MOVEMENTS.find((m) => m.key === ex.movement)?.label}
-        {bw && ' · Bodyweight'}
+        {KIND_LABELS[kind] && ` · ${KIND_LABELS[kind]}`}
       </p>
 
       {/* The at-a-glance card: what to do today. */}
       <section className="card mb-3 grid grid-cols-3 divide-x divide-line text-center">
-        <Glance label="Last" value={summary.last ? formatSet(summary.last, unit, bw) : '—'} sub={summary.lastAt ? formatDate(summary.lastAt) : undefined} />
-        <Glance label="Best" value={summary.best ? formatSet(summary.best, unit, bw) : '—'} />
-        <Glance
-          label="Start with"
-          value={summary.start ? formatSet(summary.start, unit, bw) : '—'}
-          sub={summary.start ? (summary.start.reason === 'weight' ? `+${step} ${unit}` : '+1 rep') : 'First time'}
-          accent
-        />
+        <Glance label="Last" value={summary.last ? formatSet(summary.last, unit, kind) : '—'} sub={summary.lastAt ? formatDate(summary.lastAt) : undefined} />
+        <Glance label="Best" value={summary.best ? formatSet(summary.best, unit, kind) : '—'} />
+        <Glance label="Start with" value={summary.start ? formatSet(summary.start, unit, kind) : '—'} sub={startSub} accent />
       </section>
 
       <section className="card mb-3 p-3">
-        <div className="flex gap-3">
-          <Stepper label={bw ? `Added ${unit}` : unit} value={weight} onChange={setWeight} step={step} />
-          <Stepper label="Reps" value={reps} onChange={setReps} step={1} min={1} max={1000} integer />
-        </div>
+        <SetInputs kind={kind} unit={unit} step={step} weight={weight} reps={reps} onWeight={setWeight} onReps={setReps} />
         <button className="btn-primary mt-3 min-h-14 w-full text-lg" disabled={saving} onClick={onLog}>
           Log set
         </button>
-        {!active && <p className="mt-2 text-center text-xs text-muted">Logging starts a session automatically</p>}
       </section>
 
-      {currentRaw.length > 0 && (
+      {todayRaw.length > 0 && (
         <section className="mb-3">
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">This session</h2>
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Today</h2>
           <ol className="card overflow-hidden">
-            {currentRaw.map((s, i) => (
+            {todayRaw.map((s, i) => (
               <li key={s.id} className="border-b border-line last:border-b-0">
-                <button className="flex min-h-12 w-full items-center gap-3 px-3 text-left" onClick={() => setEditing(s)}>
+                <button className="flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-surface-2" onClick={() => setEditing(s)}>
                   <span className="grid h-7 w-7 place-items-center rounded-full bg-surface-2 text-sm font-bold">{i + 1}</span>
-                  <span className="flex-1 font-semibold tabular-nums">{formatSet(norm(s, unit), unit, bw)}</span>
+                  <span className="flex-1 font-semibold tabular-nums">{formatSet(norm(s, unit), unit, kind)}</span>
                   <EditIcon width={18} height={18} className="text-muted" />
                 </button>
               </li>
@@ -162,24 +179,42 @@ export function ExerciseDetail() {
           <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold">
             <TrophyIcon width={16} height={16} /> Personal records
           </h2>
-          <dl className="grid grid-cols-3 gap-2 text-center">
-            <Record label="Most reps" value={recs.maxReps ? formatSet(recs.maxReps, unit, bw) : '—'} />
-            <Record label="Heaviest" value={recs.heaviest ? formatSet(recs.heaviest, unit, bw) : '—'} />
-            <Record label="Est. 1RM" value={recs.bestE1rm ? `${Math.round(recs.bestE1rm.value)} ${unit}` : '—'} />
+          <dl className={`grid gap-2 text-center ${kind === 'time' ? 'grid-cols-1' : kind === 'assisted' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            <Record label={kind === 'time' ? 'Longest hold' : 'Most reps'} value={recs.maxReps ? formatSet(recs.maxReps, unit, kind) : '—'} />
+            {kind !== 'time' && (
+              <Record label={kind === 'assisted' ? 'Least assist' : 'Heaviest'} value={recs.heaviest ? formatSet(recs.heaviest, unit, kind) : '—'} />
+            )}
+            {(kind === 'weight' || kind === 'bodyweight') && (
+              <Record label="Est. 1RM" value={recs.bestE1rm ? `${Math.round(recs.bestE1rm.value)} ${unit}` : '—'} />
+            )}
           </dl>
         </section>
       )}
 
-      {points.length >= 2 && (
-        <Link to={`/progress/${encodeURIComponent(ex.id)}`} className="card mb-3 block p-3">
-          <div className="mb-1 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted">
-            <span>{bw && points.every((p) => p.topWeight === 0) ? 'Reps' : 'Top weight'} trend</span>
-            <span className="text-accent normal-case">Details ›</span>
-          </div>
-          <Suspense fallback={<div className="h-24" />}>
-            <ProgressChart points={points.slice(-20)} metric={bw && points.every((p) => p.topWeight === 0) ? 'maxReps' : 'topWeight'} unit={unit} height={96} compact />
-          </Suspense>
-        </Link>
+      {summary.all.length > 0 && (
+        <section className="card mb-3 p-3" aria-label="Progress">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Progress</h2>
+          {metrics.length > 1 && points.length >= 2 && (
+            <div className="mb-2">
+              <Segmented<Metric>
+                label="Chart metric"
+                value={chartMetric}
+                onChange={setMetric}
+                options={metrics.map((m) => ({ value: m, label: m === 'maxReps' ? 'Reps' : metricLabel(m, kind) }))}
+              />
+            </div>
+          )}
+          {points.length < 2 ? (
+            <p className="py-6 text-center text-sm text-muted">Log this on two different days to see a trend.</p>
+          ) : (
+            <Suspense fallback={<div className="h-[220px]" />}>
+              <ProgressChart points={points} metric={chartMetric} unit={unit} kind={kind} />
+              <p className="mt-1 text-center text-xs text-muted">
+                <span className="text-gold">●</span> new record
+              </p>
+            </Suspense>
+          )}
+        </section>
       )}
 
       <section className="mb-4">
@@ -188,30 +223,40 @@ export function ExerciseDetail() {
           <Empty title="No history yet">Log your first set above.</Empty>
         ) : (
           <ul className="card overflow-hidden">
-            {history.map(({ sessionId, sets }) => (
-              <li key={sessionId} className="border-b border-line last:border-b-0">
-                <Link to={`/sessions/${sessionId}`} className="block px-3 py-2">
-                  <div className="text-sm font-semibold">{formatDate(sets[0].performedAt)}</div>
-                  <div className="text-sm text-muted tabular-nums">{sets.map((s) => formatSet(norm(s, unit), unit, bw)).join(' · ')}</div>
-                </Link>
+            {history.map(({ day, sets }) => (
+              <li key={day} className="border-b border-line px-3 py-2 last:border-b-0">
+                <div className="mb-1 text-sm font-semibold">{formatDate(sets[0].performedAt)}</div>
+                <div className="flex flex-wrap gap-2">
+                  {sets.map((s) => (
+                    <button
+                      key={s.id}
+                      className="min-h-9 rounded-full bg-surface-2 px-3 text-sm tabular-nums hover:bg-line"
+                      aria-label={`Edit ${formatSet(norm(s, unit), unit, kind)} on ${formatDate(s.performedAt)}`}
+                      onClick={() => setEditing(s)}
+                    >
+                      {formatSet(norm(s, unit), unit, kind)}
+                    </button>
+                  ))}
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <SetEditorSheet set={editing} settings={settings} isBodyweight={bw} onClose={() => setEditing(null)} />
+      <SetEditorSheet set={editing} settings={settings} kind={kind} onClose={() => setEditing(null)} />
       <EditExerciseSheet open={editingExercise} exercise={ex} onClose={() => setEditingExercise(false)} />
     </div>
   )
 }
 
-function groupBySession(sets: SetEntry[]) {
+function groupByDay(sets: SetEntry[]) {
   const map = new Map<string, SetEntry[]>()
   for (const s of [...sets].sort((a, b) => a.performedAt - b.performedAt)) {
-    map.set(s.sessionId, [...(map.get(s.sessionId) ?? []), s])
+    const d = dayKey(s.performedAt)
+    map.set(d, [...(map.get(d) ?? []), s])
   }
-  return [...map.entries()].map(([sessionId, list]) => ({ sessionId, sets: list })).sort((a, b) => b.sets[0].performedAt - a.sets[0].performedAt)
+  return [...map.entries()].map(([day, list]) => ({ day, sets: list })).sort((a, b) => b.sets[0].performedAt - a.sets[0].performedAt)
 }
 
 function Glance({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {

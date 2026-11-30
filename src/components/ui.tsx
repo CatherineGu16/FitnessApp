@@ -26,7 +26,7 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={`min-h-10 flex-1 rounded-lg px-3 text-sm font-semibold transition-colors ${
-            value === o.value ? 'bg-surface text-fg shadow' : 'text-muted'
+            value === o.value ? 'bg-surface text-fg shadow' : 'text-muted hover:text-fg'
           }`}
         >
           {o.label}
@@ -67,7 +67,7 @@ export function Stepper({
     <div className="flex-1">
       <div className="mb-1 text-center text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
       <div className="flex items-center rounded-2xl bg-surface-2">
-        <button aria-label={`Decrease ${label}`} className="tap grid h-14 w-14 place-items-center rounded-2xl" onClick={() => bump(-step)}>
+        <button aria-label={`Decrease ${label}`} className="tap grid h-14 w-14 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(-step)}>
           <MinusIcon />
         </button>
         <div className="relative flex-1">
@@ -93,7 +93,7 @@ export function Stepper({
           />
           {suffix && <span className="pointer-events-none absolute right-1 bottom-1 text-[10px] text-muted">{suffix}</span>}
         </div>
-        <button aria-label={`Increase ${label}`} className="tap grid h-14 w-14 place-items-center rounded-2xl" onClick={() => bump(step)}>
+        <button aria-label={`Increase ${label}`} className="tap grid h-14 w-14 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(step)}>
           <PlusIcon />
         </button>
       </div>
@@ -121,11 +121,33 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-4 py-2">
           <h2 className="text-lg font-bold">{title}</h2>
-          <button aria-label="Close" className="tap grid place-items-center rounded-full" onClick={onClose}>
+          <button aria-label="Close" className="tap grid place-items-center rounded-full hover:bg-surface-2" onClick={onClose}>
             <XIcon />
           </button>
         </div>
         <div className="p-4">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+/** Panel that slides in from the right over the page: full screen on phones, a drawer on wider screens. */
+export function Flyout({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/60" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className="flyout-in pb-safe h-full w-full overflow-y-auto border-line bg-bg px-4 sm:max-w-lg sm:border-l"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
       </div>
     </div>
   )
@@ -162,7 +184,7 @@ export function SyncPill() {
     <Link
       to="/settings#sync"
       title={error ?? undefined}
-      className={`inline-flex min-h-8 items-center rounded-full border border-line bg-surface px-3 text-xs font-medium ${tone}`}
+      className={`inline-flex min-h-8 items-center rounded-full border border-line bg-surface px-3 text-xs font-medium transition-colors hover:bg-surface-2 ${tone}`}
     >
       {text}
     </Link>
@@ -198,12 +220,16 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   )
 }
 
-export function PageHeader({ title, back, right }: { title: string; back?: ReactNode; right?: ReactNode }) {
+/** Sticky page header. `children` render below the title row and stay pinned with it (e.g. a search bar). */
+export function PageHeader({ title, back, right, children }: { title: string; back?: ReactNode; right?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="pt-safe sticky top-0 z-20 -mx-4 mb-3 flex items-center gap-2 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur">
-      {back}
-      <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{title}</h1>
-      {right}
+    <header className="pt-safe sticky top-0 z-20 -mx-4 mb-3 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur">
+      <div className="flex items-center gap-2">
+        {back}
+        <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{title}</h1>
+        {right}
+      </div>
+      {children}
     </header>
   )
 }

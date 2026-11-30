@@ -83,14 +83,14 @@ describe('syncOnce', () => {
     const remote = new FakeRemote()
     const set = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
     await repo.toggleFavorite(BENCH)
-    expect(await repo.pendingChangeCount()).toBe(3)
+    expect(await repo.pendingChangeCount()).toBe(2)
 
     const cfg = await syncOnce(remote, cfg0)
 
     expect(await repo.pendingChangeCount()).toBe(0)
     expect(cfg.lastSyncAt).not.toBeNull()
     const setPath = setFileFor(set.performedAt)
-    expect([...remote.files.keys()].sort()).toEqual(['data/exercises.json', 'data/sessions.json', setPath].sort())
+    expect([...remote.files.keys()].sort()).toEqual(['data/exercises.json', setPath].sort())
     expect(parse(remote.files.get(setPath)!.text)).toMatchObject([{ id: set.id, reps: 8 }])
     // Untouched seed exercises are not uploaded, only the edited one.
     expect(parse(remote.files.get('data/exercises.json')!.text)).toHaveLength(1)
@@ -105,11 +105,33 @@ describe('syncOnce', () => {
     expect(remote.puts.length).toBe(before)
   })
 
+  it('accepts sets from older versions that still carry a sessionId, and ignores old session files', async () => {
+    const remote = new FakeRemote()
+    const t = Date.UTC(2026, 10, 1)
+    remote.write(setFileFor(t), [
+      { id: 'old-1', exerciseId: BENCH, sessionId: 's1', performedAt: t, reps: 5, weight: 225, unit: 'lb', updatedAt: t, deleted: false },
+    ])
+    remote.write('data/sessions.json', [{ id: 's1', status: 'finished', startedAt: t, updatedAt: t, deleted: false }])
+    await syncOnce(remote, cfg0)
+    expect((await db.sets.get('old-1'))?.reps).toBe(5)
+    expect(remote.files.has('data/sessions.json')).toBe(true)
+  })
+
+  it('fills in kind for exercises synced from an older version', async () => {
+    const remote = new FakeRemote()
+    const { kind: _kind, ...pushUp } = (await db.exercises.get('seed:push-up'))!
+    remote.write('data/exercises.json', [{ ...pushUp, isBodyweight: true, isFavorite: true, updatedAt: 99 }])
+    await syncOnce(remote, cfg0)
+    const local = await db.exercises.get('seed:push-up')
+    expect(local).toMatchObject({ kind: 'bodyweight', isFavorite: true })
+    expect(local).not.toHaveProperty('isBodyweight')
+  })
+
   it('pulls records written by another device', async () => {
     const remote = new FakeRemote()
     const t = Date.UTC(2026, 10, 1)
     remote.write(setFileFor(t), [
-      { id: 'other-1', exerciseId: BENCH, sessionId: 's9', performedAt: t, reps: 5, weight: 225, unit: 'lb', updatedAt: t, deleted: false },
+      { id: 'other-1', exerciseId: BENCH, performedAt: t, reps: 5, weight: 225, unit: 'lb', updatedAt: t, deleted: false },
     ])
     await syncOnce(remote, cfg0)
     expect((await db.sets.get('other-1'))?.weight).toBe(225)
@@ -141,7 +163,7 @@ describe('syncOnce', () => {
       if (p === path) {
         remote.beforePut = undefined
         remote.write(path, [
-          { id: 'other-2', exerciseId: BENCH, sessionId: 's9', performedAt: set.performedAt, reps: 3, weight: 200, unit: 'lb', updatedAt: 1, deleted: false },
+          { id: 'other-2', exerciseId: BENCH, performedAt: set.performedAt, reps: 3, weight: 200, unit: 'lb', updatedAt: 1, deleted: false },
         ])
       }
     }
@@ -166,7 +188,7 @@ describe('syncOnce', () => {
 
   it('reports a corrupt remote file clearly instead of crashing', async () => {
     const remote = new FakeRemote()
-    remote.files.set('data/templates.json', { text: '{oops', sha: 'x' })
+    remote.files.set('data/settings.json', { text: '{oops', sha: 'x' })
     await expect(syncOnce(remote, cfg0)).rejects.toThrow(/not valid JSON/)
   })
 })

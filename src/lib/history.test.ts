@@ -1,45 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
-import type { SetEntry } from '../db/types'
 import { formatSetList } from './format'
-import { doneFirst, lastSessionByArea } from './history'
+import { areaExercises, doneByArea, doneFirst } from './history'
 
-const set = (exerciseId: string, sessionId: string, performedAt: number, weight = 50, reps = 10): SetEntry => ({
-  id: `${sessionId}-${performedAt}`,
-  exerciseId,
-  sessionId,
-  performedAt,
-  weight,
-  reps,
-  unit: 'lb',
-  updatedAt: performedAt,
-  deleted: false,
+describe('doneByArea', () => {
+  it('groups done exercises by area in standard order, most recent first, skipping untouched areas', () => {
+    const lastAt = new Map([
+      ['seed:back-squat', 30],
+      ['seed:tricep-pushdown', 12],
+      ['seed:barbell-curl', 11],
+      ['seed:leg-press', 21],
+    ])
+    const areas = doneByArea(SEED_EXERCISES, (id) => lastAt.get(id))
+    expect(areas.map((a) => [a.label, a.lastAt])).toEqual([
+      ['Arms', 12],
+      ['Legs', 30],
+    ])
+    expect(areas[0].exercises.map((e) => e.name)).toEqual(['Tricep Pushdown', 'Barbell Curl'])
+    // Legs merges quads/hamstrings/glutes/calves
+    expect(areas[1].exercises.map((e) => e.name)).toEqual(['Back Squat', 'Leg Press'])
+  })
 })
 
-describe('lastSessionByArea', () => {
-  const sets = [
-    set('seed:barbell-curl', 'old', 1, 40),
-    set('seed:barbell-curl', 'arms-day', 10, 50, 10),
-    set('seed:barbell-curl', 'arms-day', 11, 50, 9),
-    set('seed:tricep-pushdown', 'arms-day', 12, 60, 12),
-    set('seed:back-squat', 'leg-day', 20, 185, 5),
-    set('seed:leg-press', 'leg-day', 21, 270, 10),
-    set('seed:hammer-curl', 'today', 30, 30, 12),
-  ]
-
-  it('finds the latest session per area, skipping the active one', () => {
-    const areas = lastSessionByArea(SEED_EXERCISES, sets, 'today')
-    expect(areas.map((a) => a.label)).toEqual(['Arms', 'Legs'])
-    const arms = areas[0]
-    expect(arms.sessionId).toBe('arms-day')
-    expect(arms.exercises.map((e) => e.exercise.name)).toEqual(['Barbell Curl', 'Tricep Pushdown'])
-    expect(arms.exercises[0].sets.map((s) => s.reps)).toEqual([10, 9])
-    // Legs merges quads/hamstrings/glutes/calves
-    expect(areas[1].exercises.map((e) => e.exercise.name)).toEqual(['Back Squat', 'Leg Press'])
+describe('areaExercises', () => {
+  it('splits an area into done (most recent first) and untried, ignoring other areas', () => {
+    const lastAt = new Map([['seed:tricep-pushdown', 5], ['seed:barbell-curl', 9], ['seed:back-squat', 20]])
+    const { done, untried } = areaExercises(SEED_EXERCISES, 'arms', (id) => lastAt.get(id))
+    expect(done.map((e) => e.id)).toEqual(['seed:barbell-curl', 'seed:tricep-pushdown'])
+    expect(untried.length).toBeGreaterThan(0)
+    expect([...done, ...untried].every((e) => e.subGroup === 'arms')).toBe(true)
   })
 
-  it('includes the active session when not excluded', () => {
-    expect(lastSessionByArea(SEED_EXERCISES, sets)[0].sessionId).toBe('today')
+  it('merges lower-body sub-groups into legs', () => {
+    const { untried } = areaExercises(SEED_EXERCISES, 'legs', () => undefined)
+    expect(new Set(untried.map((e) => e.subGroup))).toEqual(new Set(['quads', 'hamstrings', 'glutes', 'calves']))
   })
 })
 
@@ -54,6 +48,11 @@ describe('doneFirst', () => {
 describe('formatSetList', () => {
   it('merges consecutive sets at the same weight', () => {
     expect(formatSetList([{ weight: 135, reps: 8 }, { weight: 135, reps: 8 }, { weight: 130, reps: 7 }], 'lb')).toBe('135 lb × 8, 8 · 130 lb × 7')
-    expect(formatSetList([{ weight: 0, reps: 10 }, { weight: 0, reps: 9 }], 'lb', true)).toBe('BW × 10, 9')
+    expect(formatSetList([{ weight: 0, reps: 10 }, { weight: 0, reps: 9 }], 'lb', 'bodyweight')).toBe('BW × 10, 9')
+  })
+
+  it('writes assisted sets as assistance and timed sets as durations', () => {
+    expect(formatSetList([{ weight: 40, reps: 8 }, { weight: 40, reps: 7 }, { weight: 0, reps: 3 }], 'lb', 'assisted')).toBe('40 lb assist × 8, 7 · BW × 3')
+    expect(formatSetList([{ weight: 0, reps: 45 }, { weight: 0, reps: 75 }], 'lb', 'time')).toBe('45s, 1:15')
   })
 })

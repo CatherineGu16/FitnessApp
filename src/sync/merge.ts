@@ -1,4 +1,5 @@
 import { db } from '../db/db'
+import { normalizeExercise } from '../db/legacy'
 import { observeTimestamp } from '../db/repo'
 import type { SyncedTable } from '../db/types'
 
@@ -7,9 +8,7 @@ type Rec = { id: string; updatedAt: number; [k: string]: unknown }
 /** Minimal shape checks so a hand-edited or corrupt remote file can't break the local database. */
 const REQUIRED: Record<SyncedTable, Record<string, string>> = {
   exercises: { name: 'string', subGroup: 'string', movement: 'string', bodyPart: 'string', sortIndex: 'number', deleted: 'boolean' },
-  sets: { exerciseId: 'string', sessionId: 'string', performedAt: 'number', reps: 'number', weight: 'number', unit: 'string', deleted: 'boolean' },
-  sessions: { status: 'string', startedAt: 'number', deleted: 'boolean' },
-  templates: { name: 'string', deleted: 'boolean' },
+  sets: { exerciseId: 'string', performedAt: 'number', reps: 'number', weight: 'number', unit: 'string', deleted: 'boolean' },
   settings: { unit: 'string', repCeiling: 'number' },
 }
 
@@ -31,7 +30,7 @@ export async function mergeRecords(
   incoming: unknown[],
   opts: { enqueue?: boolean } = {},
 ): Promise<{ applied: string[]; invalid: number }> {
-  const valid = incoming.filter((r) => isValidRecord(table, r)) as Rec[]
+  const valid = (incoming.filter((r) => isValidRecord(table, r)) as Rec[]).map((r) => (table === 'exercises' ? normalizeExercise(r) : r))
   const applied: string[] = []
   await db.transaction('rw', db.table(table), db.outbox, async () => {
     for (const r of valid) {

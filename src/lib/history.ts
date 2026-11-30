@@ -1,38 +1,24 @@
-import { AREAS } from '../db/taxonomy'
-import type { Exercise, SetEntry } from '../db/types'
+import { AREA_BY_KEY, AREAS } from '../db/taxonomy'
+import type { AreaKey, Exercise } from '../db/types'
 
-export interface AreaLast {
-  key: string
+export interface AreaDone {
+  key: AreaKey
   label: string
-  sessionId: string
-  date: number
-  /** Exercises from that area in that session, in the order first performed, with their sets. */
-  exercises: { exercise: Exercise; sets: SetEntry[] }[]
+  /** When anything in this area was last done. */
+  lastAt: number
+  /** Exercises in this area done at least once, most recent first. */
+  exercises: Exercise[]
 }
 
 /**
- * For each body area, the most recent session (other than the active one) that trained it.
- * Areas never trained are omitted. `sets` must be live (not deleted).
+ * Exercises you've done, grouped by body area (in the standard area order). Areas with nothing
+ * done are omitted. `lastAt` returns undefined for exercises with no sets.
  */
-export function lastSessionByArea(exercises: Exercise[], sets: SetEntry[], activeSessionId?: string): AreaLast[] {
-  const byId = new Map(exercises.map((e) => [e.id, e]))
-  const out: AreaLast[] = []
-  for (const area of AREAS) {
-    const inArea = sets.filter((s) => s.sessionId !== activeSessionId && area.subGroups.includes(byId.get(s.exerciseId)?.subGroup as never))
-    if (!inArea.length) continue
-    const latest = inArea.reduce((a, b) => (b.performedAt > a.performedAt ? b : a))
-    const sessionSets = inArea.filter((s) => s.sessionId === latest.sessionId).sort((a, b) => a.performedAt - b.performedAt)
-    const grouped = new Map<string, SetEntry[]>()
-    for (const s of sessionSets) grouped.set(s.exerciseId, [...(grouped.get(s.exerciseId) ?? []), s])
-    out.push({
-      key: area.key,
-      label: area.label,
-      sessionId: latest.sessionId,
-      date: sessionSets[0].performedAt,
-      exercises: [...grouped].map(([id, list]) => ({ exercise: byId.get(id)!, sets: list })),
-    })
-  }
-  return out
+export function doneByArea(exercises: Exercise[], lastAt: (id: string) => number | undefined): AreaDone[] {
+  return AREAS.flatMap((a) => {
+    const { done } = areaExercises(exercises, a.key, lastAt)
+    return done.length ? [{ key: a.key, label: a.label, lastAt: lastAt(done[0].id)!, exercises: done }] : []
+  })
 }
 
 /** Stable partition: exercises done before come first (most recent first), the rest keep their order. */
@@ -40,4 +26,20 @@ export function doneFirst<T extends { id: string }>(list: T[], lastAt: (id: stri
   const done = list.filter((e) => lastAt(e.id)).sort((a, b) => lastAt(b.id)! - lastAt(a.id)!)
   const rest = list.filter((e) => !lastAt(e.id))
   return [...done, ...rest]
+}
+
+/**
+ * Exercises in one area, split into those done before (most recent first) and those never tried
+ * (in library order). `lastAt` returns undefined for exercises with no sets.
+ */
+export function areaExercises(
+  exercises: Exercise[],
+  area: AreaKey,
+  lastAt: (id: string) => number | undefined,
+): { done: Exercise[]; untried: Exercise[] } {
+  const subGroups = AREA_BY_KEY[area].subGroups
+  const inArea = exercises.filter((e) => subGroups.includes(e.subGroup)).sort((a, b) => a.sortIndex - b.sortIndex)
+  const sorted = doneFirst(inArea, lastAt)
+  const split = sorted.findIndex((e) => !lastAt(e.id))
+  return split === -1 ? { done: sorted, untried: [] } : { done: sorted.slice(0, split), untried: sorted.slice(split) }
 }

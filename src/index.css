@@ -67,6 +67,17 @@
     color: inherit;
   }
 
+  /* Tailwind v4 dropped the pointer cursor on buttons; restore it so desktop hover reads as clickable. */
+  button:not(:disabled),
+  [role='button'],
+  summary,
+  select {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
   /* Hide number spinners; we have our own big steppers. */
   input[type='number']::-webkit-inner-spin-button,
   input[type='number']::-webkit-outer-spin-button {
@@ -79,7 +90,7 @@
 }
 
 @utility tap {
-  @apply min-h-12 min-w-12 select-none active:scale-[0.97] transition-transform;
+  @apply min-h-12 min-w-12 select-none active:scale-[0.97] transition-[transform,background-color,color];
 }
 
 @utility card {
@@ -91,11 +102,11 @@
 }
 
 @utility btn-primary {
-  @apply btn bg-accent text-on-accent;
+  @apply btn bg-accent text-on-accent hover:brightness-110 disabled:opacity-60 disabled:hover:brightness-100;
 }
 
 @utility btn-ghost {
-  @apply btn bg-surface-2 text-fg;
+  @apply btn bg-surface-2 text-fg hover:bg-line;
 }
 
 @utility input {
@@ -108,4 +119,17 @@
 
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
+}
+
+@keyframes flyout-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@utility flyout-in {
+  animation: flyout-in 200ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }

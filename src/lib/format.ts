@@ -1,33 +1,23 @@
-import type { Unit } from '../db/types'
+import type { ExerciseKind, Unit } from '../db/types'
 
 const num = (w: number) => (Number.isInteger(w) ? String(w) : w.toFixed(1))
 
-/** "135 lb × 8", "BW × 15", or "BW+25 × 8" for bodyweight exercises with added weight. */
-export function formatSet(s: { weight: number; reps: number }, unit: Unit, isBodyweight = false): string {
-  return `${weightLabel(s.weight, unit, isBodyweight)} × ${s.reps}`
+/** "135 lb × 8"; "BW × 15" / "BW+25 × 8" (bodyweight); "40 lb assist × 8" (assisted); "1:05" (timed). */
+export function formatSet(s: { weight: number; reps: number }, unit: Unit, kind: ExerciseKind = 'weight'): string {
+  if (kind === 'time') return formatSeconds(s.reps)
+  return `${weightLabel(s.weight, unit, kind)} × ${s.reps}`
 }
 
-/** "135 lb", "BW", or "BW+25". */
-export function weightLabel(weight: number, unit: Unit, isBodyweight = false): string {
-  if (isBodyweight) return weight > 0 ? `BW+${num(weight)}` : 'BW'
+/** "135 lb", "BW", "BW+25", or "40 lb assist" (an assisted set with no assistance is plain "BW"). */
+export function weightLabel(weight: number, unit: Unit, kind: ExerciseKind = 'weight'): string {
+  if (kind === 'bodyweight') return weight > 0 ? `BW+${num(weight)}` : 'BW'
+  if (kind === 'assisted') return weight > 0 ? `${num(weight)} ${unit} assist` : 'BW'
   return `${num(weight)} ${unit}`
 }
 
-export function formatNumber(n: number): string {
-  return Math.round(n).toLocaleString()
-}
-
-export function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
-}
-
-export function formatDurationShort(ms: number): string {
-  const min = Math.round(ms / 60000)
-  return min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`
+/** Hold time: "45s", "1:05", "12:00". */
+export function formatSeconds(sec: number): string {
+  return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 }
 
 export function formatDate(t: number): string {
@@ -44,10 +34,6 @@ export function formatDate(t: number): string {
   })
 }
 
-export function formatTime(t: number): string {
-  return new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-}
-
 export function formatRelative(t: number): string {
   const s = Math.round((Date.now() - t) / 1000)
   if (s < 60) return 'just now'
@@ -57,7 +43,8 @@ export function formatRelative(t: number): string {
 }
 
 /** Compact list of sets: "135 lb × 8, 8 · 130 lb × 7" (consecutive sets at the same weight are merged). */
-export function formatSetList(sets: { weight: number; reps: number }[], unit: Unit, isBodyweight = false): string {
+export function formatSetList(sets: { weight: number; reps: number }[], unit: Unit, kind: ExerciseKind = 'weight'): string {
+  if (kind === 'time') return sets.map((s) => formatSeconds(s.reps)).join(', ')
   const runs: { weight: number; reps: number[] }[] = []
   for (const s of sets) {
     const last = runs.at(-1)
@@ -65,6 +52,15 @@ export function formatSetList(sets: { weight: number; reps: number }[], unit: Un
     else runs.push({ weight: s.weight, reps: [s.reps] })
   }
   return runs
-    .map((r) => `${weightLabel(r.weight, unit, isBodyweight)} × ${r.reps.join(', ')}`)
+    .map((r) => `${weightLabel(r.weight, unit, kind)} × ${r.reps.join(', ')}`)
     .join(' · ')
+}
+
+/** "Today", "Yesterday", "5d ago", "3w ago" — calendar days, for "when did I last train this?". */
+export function formatDaysAgo(t: number, now = Date.now()): string {
+  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0)
+  const days = Math.round((day(now) - day(t)) / 864e5)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  return days < 14 ? `${days}d ago` : `${Math.round(days / 7)}w ago`
 }

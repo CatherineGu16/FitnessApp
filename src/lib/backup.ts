@@ -2,7 +2,7 @@ import { db } from '../db/db'
 import type { SyncedTable } from '../db/types'
 import { mergeRecords } from '../sync/merge'
 
-const TABLES: SyncedTable[] = ['exercises', 'sets', 'sessions', 'templates', 'settings']
+const TABLES: SyncedTable[] = ['exercises', 'sets', 'settings']
 
 /** Everything except device-only data (sync config, token, outbox). */
 export async function exportBackup(): Promise<string> {

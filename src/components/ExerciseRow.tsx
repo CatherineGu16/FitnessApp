@@ -1,36 +1,28 @@
-import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Exercise, Unit } from '../db/types'
 import type { ExerciseSummary } from '../hooks/data'
-import { formatSet } from '../lib/format'
-import { StarIcon } from './Icons'
+import { OPENED_FROM_LIST } from '../hooks/navigation'
+import { formatDaysAgo, formatSet } from '../lib/format'
 
 /**
  * One row in the exercise list, built for a glance between sets:
- *   Bench Press                              ★
- *   Last 135 lb × 8 · Best 140 lb × 8   ▶ 135 × 9
+ *   Bench Press
+ *   Last 135 lb × 8 · 3d ago   Best 140 lb × 8   ▶ 135 × 9
  */
 export function ExerciseRow({
   ex,
   summary,
   unit,
-  onToggleFavorite,
-  active,
-  handle,
 }: {
   ex: Exercise
   summary?: ExerciseSummary
   unit: Unit
-  onToggleFavorite?: () => void
-  active?: boolean
-  handle?: ReactNode
 }) {
-  const bw = ex.isBodyweight
+  const bw = ex.kind
   const doneNow = summary?.current.length ?? 0
   return (
-    <div className={`flex items-center gap-1 border-b border-line last:border-b-0 ${active ? 'bg-surface-2' : ''}`}>
-      {handle}
-      <Link to={`/exercises/${encodeURIComponent(ex.id)}`} className="flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pl-3">
+    <div className="flex items-center gap-1 border-b border-line last:border-b-0">
+      <Link to={`/exercises/${encodeURIComponent(ex.id)}`} state={OPENED_FROM_LIST} className="flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pr-3 pl-3 transition-colors hover:bg-surface-2">
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold">{ex.name}</span>
           {doneNow > 0 && (
@@ -39,11 +31,14 @@ export function ExerciseRow({
             </span>
           )}
         </div>
-        {summary?.last ? (
+        {summary?.best ? (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm">
-            <span className="text-muted">
-              Last <span className="text-fg">{formatSet(summary.last, unit, bw)}</span>
-            </span>
+            {summary.last && (
+              <span className="text-muted">
+                Last <span className="text-fg">{formatSet(summary.last, unit, bw)}</span>
+                {summary.lastAt && ` · ${formatDaysAgo(summary.lastAt)}`}
+              </span>
+            )}
             {summary.best && (
               <span className="text-muted">
                 Best <span className="text-fg">{formatSet(summary.best, unit, bw)}</span>
@@ -59,16 +54,6 @@ export function ExerciseRow({
           <div className="mt-0.5 text-sm text-muted">No sets yet</div>
         )}
       </Link>
-      {onToggleFavorite && (
-        <button
-          aria-label={ex.isFavorite ? `Unpin ${ex.name}` : `Pin ${ex.name}`}
-          aria-pressed={ex.isFavorite}
-          onClick={onToggleFavorite}
-          className={`tap grid place-items-center ${ex.isFavorite ? 'text-gold' : 'text-muted/50'}`}
-        >
-          <StarIcon filled={ex.isFavorite} width={20} height={20} />
-        </button>
-      )}
     </div>
   )
 }

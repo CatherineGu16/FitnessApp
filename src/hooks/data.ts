@@ -1,9 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { db, DEFAULT_SETTINGS } from '../db/db'
-import type { Exercise, Session, SetEntry, Settings } from '../db/types'
-import type { Usage } from '../lib/grouping'
-import { bestSet, detectPRs, lastSessionSets, norm, suggestStart, topSet, type NormSet, type Suggestion } from '../lib/stats'
+import type { Exercise, ExerciseKind, SetEntry, Settings } from '../db/types'
+import { bestSet, dayKey, lastDaySets, norm, suggestStart, topSet, type NormSet, type Suggestion } from '../lib/stats'
 
 export function useSettings(): Settings {
   return useLiveQuery(() => db.settings.get('app'), []) ?? DEFAULT_SETTINGS
@@ -26,41 +25,25 @@ export function useAllSets(): SetEntry[] | undefined {
   return useLiveQuery(async () => (await db.sets.orderBy('performedAt').toArray()).filter((s) => !s.deleted), [])
 }
 
-/** `undefined` while loading, `null` when there is no active session. */
-export function useActiveSession(): Session | null | undefined {
-  return useLiveQuery(
-    async () =>
-      (await db.sessions
-        .where('status')
-        .equals('active')
-        .filter((s) => !s.deleted)
-        .first()) ?? null,
-    [],
-  )
-}
-
-export function useSession(id: string | undefined): Session | null | undefined {
-  return useLiveQuery(async () => {
-    if (!id) return null
-    const s = await db.sessions.get(id)
-    return s && !s.deleted ? s : null
-  }, [id])
-}
-
 export function usePendingCount(): number {
   return useLiveQuery(() => db.outbox.count(), []) ?? 0
 }
 
+export interface Usage {
+  lastAt: number
+  count: number
+}
+
 export interface ExerciseSummary {
-  /** Top set of the most recent session before the active one. */
+  /** Top set of the most recent day before today. */
   last?: NormSet
-  /** Every set from the most recent session before the active one. */
+  /** Every set from the most recent day before today. */
   lastSets: NormSet[]
   lastAt?: number
   best?: NormSet
   start?: Suggestion
   usage: Usage
-  /** Sets logged for this exercise in the active session. */
+  /** Sets logged for this exercise today. */
   current: NormSet[]
   all: NormSet[]
 }
@@ -69,23 +52,23 @@ export function summarize(
   ex: Exercise,
   sets: SetEntry[],
   settings: Settings,
-  activeSessionId: string | undefined,
+  today: string,
 ): ExerciseSummary {
   const all = sets.map((s) => norm(s, settings.unit))
-  const prev = lastSessionSets(sets, activeSessionId).map((s) => norm(s, settings.unit))
-  const last = topSet(prev)
+  const prev = lastDaySets(sets, today).map((s) => norm(s, settings.unit))
+  const last = topSet(prev, ex.kind)
   return {
     last,
     lastSets: prev,
     lastAt: prev[0]?.performedAt,
-    best: bestSet(all),
+    best: bestSet(all, ex.kind),
     start: suggestStart(last, {
       repCeiling: settings.repCeiling,
       step: settings.weightStep[settings.unit],
-      isBodyweight: ex.isBodyweight,
+      kind: ex.kind,
     }),
     usage: { lastAt: all.at(-1)?.performedAt ?? 0, count: all.length },
-    current: all.filter((s) => s.sessionId === activeSessionId),
+    current: all.filter((s) => s.day === today),
     all,
   }
 }
@@ -94,8 +77,8 @@ export function useSummaries(
   exercises: Exercise[] | undefined,
   sets: SetEntry[] | undefined,
   settings: Settings,
-  activeSessionId: string | undefined,
 ): Map<string, ExerciseSummary> {
+  const today = useToday()
   return useMemo(() => {
     const byEx = new Map<string, SetEntry[]>()
     for (const s of sets ?? []) {
@@ -103,8 +86,13 @@ export function useSummaries(
       if (l) l.push(s)
       else byEx.set(s.exerciseId, [s])
     }
-    return new Map((exercises ?? []).map((e) => [e.id, summarize(e, byEx.get(e.id) ?? [], settings, activeSessionId)]))
-  }, [exercises, sets, settings, activeSessionId])
+    return new Map((exercises ?? []).map((e) => [e.id, summarize(e, byEx.get(e.id) ?? [], settings, today)]))
+  }, [exercises, sets, settings, today])
+}
+
+/** Today's day key; changes at midnight so "today" and "last time" roll over. */
+export function useToday(): string {
+  return dayKey(useNow(60_000))
 }
 
 /** Re-render on an interval (for live timers). */
@@ -129,29 +117,12 @@ export function useIsDesktop(): boolean {
   return m
 }
 
-/** Counts PRs set during a session, comparing each set to everything logged before it. */
-export function usePRsInSession(session: Session | null | undefined, settings: Settings) {
-  return useLiveQuery(async () => {
-    if (!session) return { sets: [], prCount: 0 }
-    const sets = (await db.sets.where('sessionId').equals(session.id).toArray()).filter((s) => !s.deleted)
-    let prCount = 0
-    for (const exId of new Set(sets.map((s) => s.exerciseId))) {
-      const history = (await db.sets.where('exerciseId').equals(exId).toArray())
-        .filter((s) => !s.deleted)
-        .sort((a, b) => a.performedAt - b.performedAt)
-        .map((s) => ({ raw: s, n: norm(s, settings.unit) }))
-      history.forEach((h, i) => {
-        if (h.raw.sessionId === session.id && detectPRs(h.n, history.slice(0, i).map((x) => x.n)).length) prCount++
-      })
-    }
-    return { sets: sets.map((s) => norm(s, settings.unit)), prCount }
-  }, [session?.id, session?.updatedAt, settings.unit])
-}
-
-
-/** Prefill for the next set: copy the last set from this session, else the last set from the previous session. */
-export function nextSetDefaults(summary: ExerciseSummary | undefined, isBodyweight: boolean, unit: 'lb' | 'kg') {
+/** Prefill for the next set: copy the last set from today, else the last set from the previous workout. */
+export function nextSetDefaults(summary: ExerciseSummary | undefined, kind: ExerciseKind, unit: 'lb' | 'kg') {
   const seed = summary?.current.at(-1) ?? summary?.lastSets.at(-1)
   if (seed) return { weight: seed.weight, reps: seed.reps }
-  return { weight: isBodyweight ? 0 : unit === 'lb' ? 45 : 20, reps: 8 }
+  if (kind === 'time') return { weight: 0, reps: 30 }
+  if (kind === 'bodyweight') return { weight: 0, reps: 8 }
+  if (kind === 'assisted') return { weight: unit === 'lb' ? 40 : 20, reps: 8 }
+  return { weight: unit === 'lb' ? 45 : 20, reps: 8 }
 }

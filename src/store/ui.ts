@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { AreaKey } from '../db/types'
 
 export type Theme = 'dark' | 'light'
 
@@ -7,10 +8,11 @@ interface UIState {
   /** Device-local view preferences (not synced). */
   collapsed: Record<string, boolean>
   theme: Theme
-  dismissedIdleFor: string | null
+  /** Home list filter: one body area, or null for all. */
+  areaFilter: AreaKey | null
   toggleCollapsed: (key: string) => void
   setTheme: (t: Theme) => void
-  dismissIdle: (sessionId: string) => void
+  setAreaFilter: (a: AreaKey | null) => void
 }
 
 export const useUI = create<UIState>()(
@@ -18,10 +20,10 @@ export const useUI = create<UIState>()(
     (set) => ({
       collapsed: {},
       theme: 'dark',
-      dismissedIdleFor: null,
+      areaFilter: null,
       toggleCollapsed: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
       setTheme: (theme) => set({ theme }),
-      dismissIdle: (sessionId) => set({ dismissedIdleFor: sessionId }),
+      setAreaFilter: (areaFilter) => set({ areaFilter }),
     }),
     { name: 'ui' },
   ),

@@ -15,29 +15,6 @@ const base = (props: P) => ({
   ...props,
 })
 
-export const DumbbellIcon = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12" />
-  </svg>
-)
-export const PlayIcon = (p: P) => (
-  <svg {...base(p)}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="m10 8.5 5.5 3.5-5.5 3.5z" fill="currentColor" />
-  </svg>
-)
-export const HistoryIcon = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-    <path d="M3 3v5h5M12 7v5l3 2" />
-  </svg>
-)
-export const ChartIcon = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M3 3v18h18" />
-    <path d="m7 15 4-4 3 3 5-6" />
-  </svg>
-)
 export const GearIcon = (p: P) => (
   <svg {...base(p)}>
     <circle cx="12" cy="12" r="3" />
@@ -81,28 +58,13 @@ export const ChevronIcon = ({ dir = 'right', ...p }: P & { dir?: 'right' | 'left
     </svg>
   )
 }
-export const GripIcon = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={3} />
-  </svg>
-)
 export const EditIcon = (p: P) => (
   <svg {...base(p)}>
     <path d="M4 20h4L19 9l-4-4L4 16z" />
   </svg>
 )
-export const TrashIcon = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-  </svg>
-)
 export const TrophyIcon = (p: P) => (
   <svg {...base(p)}>
     <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />
-  </svg>
-)
-export const CheckIcon = (p: P) => (
-  <svg {...base(p)}>
-    <path d="m5 12 5 5 9-10" />
   </svg>
 )
