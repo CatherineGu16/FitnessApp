@@ -1,14 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { SEED_EXERCISES } from './seed'
-import type { Exercise, LocalEntry, OutboxEntry, Session, SetEntry, Settings, Template } from './types'
+import { normalizeExercise } from './legacy'
+import type { Exercise, LocalEntry, OutboxEntry, SetEntry, Settings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'app',
   updatedAt: 0,
   unit: 'lb',
-  groupingMode: 'bodyPart',
-  sortMode: 'custom',
-  groupOrder: [],
   repCeiling: 12,
   weightStep: { lb: 5, kg: 2.5 },
 }
@@ -16,8 +14,6 @@ export const DEFAULT_SETTINGS: Settings = {
 export class FitnessDB extends Dexie {
   exercises!: EntityTable<Exercise, 'id'>
   sets!: EntityTable<SetEntry, 'id'>
-  sessions!: EntityTable<Session, 'id'>
-  templates!: EntityTable<Template, 'id'>
   settings!: EntityTable<Settings, 'id'>
   outbox!: Dexie.Table<OutboxEntry, [string, string]>
   /** Device-only key/value data (sync config, remembered token). Never synced or exported. */
@@ -36,6 +32,21 @@ export class FitnessDB extends Dexie {
       outbox: '[table+recordId], queuedAt',
     })
     this.version(2).stores({ local: 'key' })
+    // Sessions were removed: sets now stand alone and are grouped by day. The old `sessions` and
+    // `templates` tables are left untouched (not deleted) so nothing already on a device is lost.
+    this.version(3).stores({ sets: 'id, exerciseId, performedAt, updatedAt, [exerciseId+performedAt]' })
+    // `isBodyweight` became `kind`; also add built-ins introduced since the device was set up.
+    this.version(4)
+      .stores({})
+      .upgrade(async (tx) => {
+        const table = tx.table('exercises')
+        await table.toCollection().modify((e) => {
+          Object.assign(e, normalizeExercise(e))
+          delete e.isBodyweight
+        })
+        const have = new Set(await table.toCollection().primaryKeys())
+        await table.bulkAdd(SEED_EXERCISES.filter((e) => !have.has(e.id)))
+      })
 
     this.on('populate', (tx) => {
       tx.table('exercises').bulkAdd(SEED_EXERCISES)

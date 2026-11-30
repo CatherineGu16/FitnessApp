@@ -1,7 +1,7 @@
 import { SUB_GROUP_TO_BODY_PART } from './taxonomy'
-import type { Exercise, Movement, SubGroup } from './types'
+import type { Exercise, ExerciseKind, Movement, SubGroup } from './types'
 
-type SeedRow = [name: string, subGroup: SubGroup, movement: Movement, opts?: { bw?: boolean; aliases?: string[] }]
+type SeedRow = [name: string, subGroup: SubGroup, movement: Movement, opts?: { kind?: ExerciseKind; aliases?: string[] }]
 
 // prettier-ignore
 const ROWS: SeedRow[] = [
@@ -13,19 +13,21 @@ const ROWS: SeedRow[] = [
   ['Chest Fly', 'chest', 'push', { aliases: ['pec fly', 'dumbbell fly'] }],
   ['Cable Crossover', 'chest', 'push', { aliases: ['cable fly'] }],
   ['Machine Chest Press', 'chest', 'push'],
-  ['Push-Up', 'chest', 'push', { bw: true, aliases: ['pushup', 'press up'] }],
-  ['Dip', 'chest', 'push', { bw: true, aliases: ['chest dip', 'parallel bar dip'] }],
+  ['Push-Up', 'chest', 'push', { kind: 'bodyweight', aliases: ['pushup', 'press up'] }],
+  ['Dip', 'chest', 'push', { kind: 'bodyweight', aliases: ['chest dip', 'parallel bar dip'] }],
   // Back
   ['Deadlift', 'back', 'pull', { aliases: ['conventional deadlift'] }],
-  ['Pull-Up', 'back', 'pull', { bw: true, aliases: ['pullup'] }],
-  ['Chin-Up', 'back', 'pull', { bw: true, aliases: ['chinup'] }],
+  ['Pull-Up', 'back', 'pull', { kind: 'bodyweight', aliases: ['pullup'] }],
+  ['Assisted Pull-Up', 'back', 'pull', { kind: 'assisted', aliases: ['assisted pullup', 'band pull-up', 'machine pull-up'] }],
+  ['Dead Hang', 'back', 'pull', { kind: 'time', aliases: ['hang', 'bar hang', 'deadhang'] }],
+  ['Chin-Up', 'back', 'pull', { kind: 'bodyweight', aliases: ['chinup'] }],
   ['Lat Pulldown', 'back', 'pull', { aliases: ['pulldown'] }],
   ['Barbell Row', 'back', 'pull', { aliases: ['bent over row', 'bb row'] }],
   ['Dumbbell Row', 'back', 'pull', { aliases: ['one arm row', 'db row'] }],
   ['Seated Cable Row', 'back', 'pull', { aliases: ['cable row'] }],
   ['T-Bar Row', 'back', 'pull'],
   ['Face Pull', 'back', 'pull'],
-  ['Back Extension', 'back', 'pull', { bw: true, aliases: ['hyperextension'] }],
+  ['Back Extension', 'back', 'pull', { kind: 'bodyweight', aliases: ['hyperextension'] }],
   // Shoulders
   ['Overhead Press', 'shoulders', 'push', { aliases: ['ohp', 'military press', 'shoulder press'] }],
   ['Dumbbell Shoulder Press', 'shoulders', 'push', { aliases: ['db shoulder press', 'seated press'] }],
@@ -61,26 +63,26 @@ const ROWS: SeedRow[] = [
   ['Good Morning', 'hamstrings', 'legs'],
   // Glutes
   ['Hip Thrust', 'glutes', 'legs', { aliases: ['barbell hip thrust'] }],
-  ['Glute Bridge', 'glutes', 'legs', { bw: true }],
+  ['Glute Bridge', 'glutes', 'legs', { kind: 'bodyweight' }],
   ['Cable Kickback', 'glutes', 'legs', { aliases: ['glute kickback'] }],
   ['Hip Abduction', 'glutes', 'legs', { aliases: ['abductor machine'] }],
   // Calves
   ['Standing Calf Raise', 'calves', 'legs', { aliases: ['calf raise'] }],
   ['Seated Calf Raise', 'calves', 'legs', { aliases: ['calf raise'] }],
   // Abs
-  ['Crunch', 'abs', 'core', { bw: true }],
+  ['Crunch', 'abs', 'core', { kind: 'bodyweight' }],
   ['Cable Crunch', 'abs', 'core'],
-  ['Hanging Leg Raise', 'abs', 'core', { bw: true, aliases: ['leg raise'] }],
-  ['Sit-Up', 'abs', 'core', { bw: true, aliases: ['situp'] }],
-  ['Russian Twist', 'abs', 'core', { bw: true }],
-  ['Ab Wheel Rollout', 'abs', 'core', { bw: true, aliases: ['ab roller'] }],
-  ['Decline Crunch', 'abs', 'core', { bw: true }],
+  ['Hanging Leg Raise', 'abs', 'core', { kind: 'bodyweight', aliases: ['leg raise'] }],
+  ['Sit-Up', 'abs', 'core', { kind: 'bodyweight', aliases: ['situp'] }],
+  ['Russian Twist', 'abs', 'core', { kind: 'bodyweight' }],
+  ['Ab Wheel Rollout', 'abs', 'core', { kind: 'bodyweight', aliases: ['ab roller'] }],
+  ['Decline Crunch', 'abs', 'core', { kind: 'bodyweight' }],
   // Full body / cardio
   ['Kettlebell Swing', 'fullBody', 'other', { aliases: ['kb swing'] }],
   ['Power Clean', 'fullBody', 'other', { aliases: ['clean'] }],
   ['Thruster', 'fullBody', 'other'],
-  ['Burpee', 'cardio', 'other', { bw: true }],
-  ['Box Jump', 'cardio', 'other', { bw: true }],
+  ['Burpee', 'cardio', 'other', { kind: 'bodyweight' }],
+  ['Box Jump', 'cardio', 'other', { kind: 'bodyweight' }],
 ]
 
 const slug = (name: string) =>
@@ -100,7 +102,7 @@ export const SEED_EXERCISES: Exercise[] = ROWS.map(([name, subGroup, movement, o
   bodyPart: SUB_GROUP_TO_BODY_PART[subGroup],
   subGroup,
   movement,
-  isBodyweight: opts?.bw ?? false,
+  kind: opts?.kind ?? 'weight',
   isFavorite: false,
   sortIndex: i,
   isCustom: false,

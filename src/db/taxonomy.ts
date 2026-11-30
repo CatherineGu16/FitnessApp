@@ -1,4 +1,4 @@
-import type { BodyPart, Movement, SubGroup } from './types'
+import type { AreaKey, BodyPart, Movement, SubGroup } from './types'
 
 export const BODY_PARTS: { key: BodyPart; label: string; subGroups: SubGroup[] }[] = [
   { key: 'upper', label: 'Upper Body', subGroups: ['chest', 'back', 'shoulders', 'arms'] },
@@ -34,7 +34,7 @@ export const MOVEMENTS: { key: Movement; label: string }[] = [
 ]
 
 /** Areas shown on the home screen ("last time you trained arms…"). Legs merges the lower-body sub-groups. */
-export const AREAS: { key: string; label: string; subGroups: SubGroup[] }[] = [
+export const AREAS: { key: AreaKey; label: string; subGroups: SubGroup[] }[] = [
   { key: 'chest', label: 'Chest', subGroups: ['chest'] },
   { key: 'back', label: 'Back', subGroups: ['back'] },
   { key: 'shoulders', label: 'Shoulders', subGroups: ['shoulders'] },
@@ -43,3 +43,5 @@ export const AREAS: { key: string; label: string; subGroups: SubGroup[] }[] = [
   { key: 'abs', label: 'Abs', subGroups: ['abs'] },
   { key: 'full', label: 'Full body / Cardio', subGroups: ['fullBody', 'cardio'] },
 ]
+
+export const AREA_BY_KEY = Object.fromEntries(AREAS.map((a) => [a.key, a])) as Record<AreaKey, (typeof AREAS)[number]>

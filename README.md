@@ -1,16 +1,18 @@
 # Rep Tracker
 
-A mobile-first web app for the gym: log sets in sessions, see your last, best, and what to start with today, and track progress over time. It works offline, can be installed to your phone's home screen, and can back up to a private GitHub repo you own.
+A mobile-first web app for the gym: log sets, see your last, best, and what to start with today, and track progress over time. It works offline, can be installed to your phone's home screen, and can back up to a private GitHub repo you own.
 
 See [PLAN.md](PLAN.md) for the full design.
 
 ## Features
 
-- **Exercises** grouped by body part (Upper / Lower / Abs / Full body) or by movement (Push / Pull / Legs / Core). You can reorder groups and exercises, collapse groups, pin favorites, and use fuzzy search (searching "rdl" finds Romanian Deadlift).
-- **Every row shows** `Last 135 lb × 8 · Best 140 lb × 8 · ▶ 135 lb × 9`. "Start" adds one rep each session until you reach the rep ceiling (12 by default), then adds one weight step.
+- **Every row shows** `Last 135 lb × 8 · Best 140 lb × 8 · ▶ 135 lb × 9`. "Start" adds one rep each workout until you reach the rep ceiling (12 by default), then adds one weight step.
 - **Logging** uses big +/- steppers that are prefilled for you, so recording a set takes one tap. A PR toast and a vibration fire when you beat a record.
-- **Sessions** start empty or from a template. Logging a set starts one automatically, and the session survives closing the app. Finishing shows a summary with PRs, a note, and an option to save it as a template.
-- **History, templates, and progress charts** (top weight, reps, estimated 1RM) with a PR timeline.
+- **One screen lists every exercise you've done, grouped by body part**, with pinned favorites first and fuzzy search over the whole library pinned at the top (searching "rdl" finds Romanian Deadlift). There are no sessions or timers: each set stands on its own, and everything logged on one day counts as that day's workout.
+- **Tap an exercise** to open its details in a flyout: log sets and see a line chart of your progress (top weight, reps, estimated 1RM, with record days highlighted) plus your full history.
+- **Four kinds of exercise**: weighted (weight × reps), bodyweight (reps; "+ Add weight" for weighted variations), assisted (assistance × reps, where less assistance counts as progress, e.g. Assisted Pull-Up vs. Pull-Up), and timed holds (seconds, e.g. Dead Hang). Records, suggestions and charts follow each kind's rules.
+- **+ in the header** adds a new exercise to the library; **area chips** (All, Chest, Back, Shoulders, Arms, Legs, Abs, Full body) narrow the page to one body area, including its exercises you haven't tried yet.
+- **No tab bar** — Settings (units, theme, custom exercises, GitHub sync, backup) is the gear in the top header.
 - **Units** are lb by default, with kg available in Settings.
 - **Offline-first.** Every entry is saved on the device first and queued. It uploads when you're back online, and the header pill shows the sync status.
 - **Private GitHub backup** (optional). It refuses to sync to public repos, and you can also export or import a JSON backup file.
@@ -56,7 +58,7 @@ How the token is handled:
 Data layout in the repo:
 
 ```
-data/exercises.json   data/sessions.json   data/templates.json   data/settings.json
+data/exercises.json   data/settings.json
 data/sets/2026-11.json   (one file per month)
 ```
 

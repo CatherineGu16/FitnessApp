@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { EditExerciseSheet } from '../components/EditExerciseSheet'
 import { ChevronIcon, PlusIcon } from '../components/Icons'
 import { PageHeader, Segmented, Stepper } from '../components/ui'
 import { updateSettings } from '../db/repo'
 import { SUB_GROUP_LABELS } from '../db/taxonomy'
-import type { Exercise, GroupingMode, Unit } from '../db/types'
+import type { Exercise, Unit } from '../db/types'
 import { useExercises, usePendingCount, useSettings } from '../hooks/data'
 import { downloadText, exportBackup, importBackup } from '../lib/backup'
 import { formatRelative } from '../lib/format'
-import { groupKeysFor, orderKeys } from '../lib/grouping'
 import { connect, disconnect, syncNow, unlock, useSync } from '../sync/engine'
 import { attempt, toast, useUI } from '../store/ui'
 
 export function SettingsScreen() {
   const settings = useSettings()
   const { theme, setTheme } = useUI()
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
+  const navigate = useNavigate()
   const syncRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (hash === '#sync') syncRef.current?.scrollIntoView({ block: 'start' })
@@ -24,7 +24,15 @@ export function SettingsScreen() {
 
   return (
     <div className="px-4 lg:mx-auto lg:max-w-2xl">
-      <PageHeader title="Settings" />
+      <PageHeader
+        title="Settings"
+        back={
+          // Back to the list; replace rather than push when Settings was opened directly.
+          <button aria-label="Back" className="tap -ml-3 grid place-items-center rounded-full hover:bg-surface-2" onClick={() => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1))}>
+            <ChevronIcon dir="left" />
+          </button>
+        }
+      />
 
       <Group title="Units & progression">
         <Row label="Weight unit">
@@ -42,7 +50,7 @@ export function SettingsScreen() {
         </Row>
         <div className="p-3">
           <p className="mb-2 text-sm text-muted">
-            "Start with" adds a rep each session until you hit the rep ceiling, then adds one weight step.
+            "Start with" adds a rep each workout until you hit the rep ceiling, then adds one weight step.
           </p>
           <div className="flex gap-3">
             <Stepper label="Rep ceiling" value={settings.repCeiling} step={1} min={2} max={50} integer onChange={(repCeiling) => void attempt(() => updateSettings({ repCeiling }))} />
@@ -74,7 +82,6 @@ export function SettingsScreen() {
         </Row>
       </Group>
 
-      <GroupOrder mode={settings.groupingMode} saved={settings.groupOrder} />
       <ManageExercises />
 
       <div ref={syncRef} className="scroll-mt-16">
@@ -107,89 +114,6 @@ function Row({ label, sub, children }: { label: string; sub?: string; children: 
   )
 }
 
-function GroupOrder({ mode: initialMode, saved }: { mode: GroupingMode; saved: string[] }) {
-  const [mode, setMode] = useState(initialMode)
-  const [open, setOpen] = useState(false)
-  const keys = groupKeysFor(mode)
-  // Order top-level groups and their children separately, like the list does.
-  const top = orderKeys(
-    keys.filter((k) => !k.indent),
-    (k) => k.key,
-    saved,
-  )
-  const childrenOf = (parent: string) => {
-    const start = keys.findIndex((k) => k.key === parent)
-    const kids: typeof keys = []
-    for (let i = start + 1; i < keys.length && keys[i].indent; i++) kids.push(keys[i])
-    return orderKeys(kids, (k) => k.key, saved)
-  }
-  const flat = top.flatMap((t) => [t, ...childrenOf(t.key)])
-
-  const move = (list: typeof keys, i: number, d: number) => {
-    const next = [...list]
-    ;[next[i], next[i + d]] = [next[i + d], next[i]]
-    // Save the full order for this mode; keep the other mode's saved keys too.
-    const moved = new Set(next.map((k) => k.key))
-    const fullOrder = flat.map((k) => k.key).filter((k) => !moved.has(k))
-    const rebuilt = [...next.map((k) => k.key), ...fullOrder]
-    const other = saved.filter((k) => !keys.some((x) => x.key === k))
-    void attempt(() => updateSettings({ groupOrder: [...rebuilt, ...other] }))
-  }
-
-  return (
-    <Group title="Group order">
-      <button className="flex min-h-14 w-full items-center px-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="flex-1 font-medium">Reorder groups</span>
-        <ChevronIcon dir={open ? 'down' : 'right'} className="text-muted" />
-      </button>
-      {open && (
-        <div className="p-3">
-          <Segmented<GroupingMode>
-            label="Grouping"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'bodyPart', label: 'Body part' },
-              { value: 'movement', label: 'Push / Pull' },
-            ]}
-          />
-          <ul className="mt-3 space-y-1">
-            {top.map((t, i) => (
-              <li key={t.key}>
-                <OrderRow label={t.label} first={i === 0} last={i === top.length - 1} onMove={(d) => move(top, i, d)} />
-                {childrenOf(t.key).map((c, j, kids) => (
-                  <div key={c.key} className="ml-6">
-                    <OrderRow label={c.label} first={j === 0} last={j === kids.length - 1} onMove={(d) => move(kids, j, d)} small />
-                  </div>
-                ))}
-              </li>
-            ))}
-          </ul>
-          {saved.length > 0 && (
-            <button className="mt-3 text-sm font-semibold text-accent" onClick={() => void attempt(() => updateSettings({ groupOrder: [] }))}>
-              Reset to default order
-            </button>
-          )}
-        </div>
-      )}
-    </Group>
-  )
-}
-
-function OrderRow({ label, first, last, onMove, small }: { label: string; first: boolean; last: boolean; onMove: (d: number) => void; small?: boolean }) {
-  return (
-    <div className={`flex items-center rounded-xl bg-surface-2 pl-3 ${small ? 'mt-1' : 'mt-2'}`}>
-      <span className={`flex-1 ${small ? 'text-sm' : 'font-semibold'}`}>{label}</span>
-      <button aria-label={`Move ${label} up`} disabled={first} className="tap grid place-items-center text-muted disabled:opacity-20" onClick={() => onMove(-1)}>
-        <ChevronIcon dir="up" width={18} height={18} />
-      </button>
-      <button aria-label={`Move ${label} down`} disabled={last} className="tap grid place-items-center text-muted disabled:opacity-20" onClick={() => onMove(1)}>
-        <ChevronIcon dir="down" width={18} height={18} />
-      </button>
-    </div>
-  )
-}
-
 function ManageExercises() {
   const exercises = useExercises()
   const [open, setOpen] = useState(false)
@@ -197,17 +121,17 @@ function ManageExercises() {
   const sorted = [...(exercises ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   return (
     <Group title="Exercises">
-      <button className="flex min-h-14 w-full items-center px-3 text-left" onClick={() => setEditing('new')}>
+      <button className="flex min-h-14 w-full items-center px-3 text-left hover:bg-surface-2" onClick={() => setEditing('new')}>
         <PlusIcon className="mr-2 text-accent" />
         <span className="flex-1 font-medium">Add custom exercise</span>
       </button>
-      <button className="flex min-h-14 w-full items-center px-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className="flex min-h-14 w-full items-center px-3 text-left hover:bg-surface-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="flex-1 font-medium">Edit or re-tag exercises ({sorted.length})</span>
         <ChevronIcon dir={open ? 'down' : 'right'} className="text-muted" />
       </button>
       {open &&
         sorted.map((e) => (
-          <button key={e.id} className="flex min-h-12 w-full items-center px-3 text-left" onClick={() => setEditing(e)}>
+          <button key={e.id} className="flex min-h-12 w-full items-center px-3 text-left hover:bg-surface-2" onClick={() => setEditing(e)}>
             <span className="flex-1">
               {e.name}
               {e.isCustom && <span className="ml-2 text-xs text-accent">custom</span>}
@@ -328,7 +252,7 @@ function SyncSettings() {
             Token {remember ? 'is remembered on this device' : 'is kept only until you close the app'}. It is never uploaded or exported.
           </p>
           <button
-            className="text-sm font-semibold text-danger"
+            className="text-sm font-semibold text-danger hover:underline"
             onClick={() => {
               if (confirm('Disconnect GitHub sync? Your data stays on this device and in the repo; the token is removed from this device.'))
                 void attempt(disconnect)

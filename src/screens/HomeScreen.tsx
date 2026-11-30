@@ -1,195 +1,119 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { Link, Outlet, useNavigate, useParams } from 'react-router'
+import { EditExerciseSheet } from '../components/EditExerciseSheet'
 import { ExercisePicker } from '../components/ExercisePicker'
-import { FinishSessionSheet } from '../components/FinishSessionSheet'
-import { PlusIcon } from '../components/Icons'
-import { SessionExerciseCard } from '../components/SessionExerciseCard'
-import { SetEditorSheet } from '../components/SetEditorSheet'
-import { PageHeader, Sheet, SyncPill } from '../components/ui'
-import { db } from '../db/db'
-import { addExerciseToSession, removeExerciseFromSession, startSession } from '../db/repo'
-import type { Session, SetEntry } from '../db/types'
-import { useActiveSession, useAllSets, useExercises, useNow, useSettings, useSummaries } from '../hooks/data'
-import { formatDate, formatDuration, formatSetList } from '../lib/format'
-import { lastSessionByArea } from '../lib/history'
-import { norm } from '../lib/stats'
-import { attempt } from '../store/ui'
+import { ExerciseRow } from '../components/ExerciseRow'
+import { GearIcon, PlusIcon } from '../components/Icons'
+import { Empty, Flyout, PageHeader, SyncPill } from '../components/ui'
+import { AREA_BY_KEY, AREAS } from '../db/taxonomy'
+import type { Exercise } from '../db/types'
+import { useAllSets, useExercises, useSettings, useSummaries } from '../hooks/data'
+import { OPENED_FROM_LIST, useCloseExercise } from '../hooks/navigation'
+import { formatDaysAgo } from '../lib/format'
+import { areaExercises, doneByArea } from '../lib/history'
+import { useUI } from '../store/ui'
+
+const headerButton = 'tap grid place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg'
 
 /**
- * Home = the session. With no session running it shows what you did last time for each body area;
- * tap any exercise (or "Do again") to start today's session with it. During a session, each exercise
- * is a card you log into right here — no jumping between screens.
+ * Home = pinned exercises, then every exercise you've done, grouped by body area, most recent first,
+ * with your last workout and best on each row. The area chips narrow the page to one area (and then
+ * also list that area's exercises you haven't tried). Tapping a row, or picking any exercise from
+ * search, opens its details in a flyout over this list.
  */
-const COLLAPSED = '__none__'
-
 export function HomeScreen() {
-  const active = useActiveSession()
+  const navigate = useNavigate()
+  const { id } = useParams()
+  const close = useCloseExercise()
   const exercises = useExercises()
   const sets = useAllSets()
   const settings = useSettings()
-  const summaries = useSummaries(exercises, sets, settings, active?.id)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const summaries = useSummaries(exercises, sets, settings)
+  const { areaFilter, setAreaFilter } = useUI()
   const [adding, setAdding] = useState(false)
-  const [finishing, setFinishing] = useState(false)
-  const [editingOrder, setEditingOrder] = useState(false)
-  const [editingSet, setEditingSet] = useState<SetEntry | null>(null)
-  const listRef = useRef<HTMLDivElement>(null)
 
-  const byId = useMemo(() => new Map((exercises ?? []).map((e) => [e.id, e])), [exercises])
-  const areas = useMemo(() => lastSessionByArea(exercises ?? [], sets ?? [], active?.id), [exercises, sets, active?.id])
+  const lastAt = (exId: string) => summaries.get(exId)?.usage.lastAt || undefined
+  const areas = useMemo(
+    () => doneByArea(exercises ?? [], (exId) => summaries.get(exId)?.usage.lastAt || undefined).filter((a) => !areaFilter || a.key === areaFilter),
+    [exercises, summaries, areaFilter],
+  )
+  const pinned = useMemo(() => {
+    const inView = (e: Exercise) => !areaFilter || AREA_BY_KEY[areaFilter].subGroups.includes(e.subGroup)
+    return (exercises ?? []).filter((e) => e.isFavorite && inView(e)).sort((a, b) => a.name.localeCompare(b.name))
+  }, [exercises, areaFilter])
 
-  // Expand the most recently added exercise by default; COLLAPSED means the user closed every card.
-  const order = active?.exerciseOrder.filter((id) => byId.has(id)) ?? []
-  const expanded = expandedId && order.includes(expandedId) ? expandedId : order.at(-1)
+  if (!exercises || !sets) return <div className="p-4 text-muted">Loading…</div>
 
-  /** Add exercises to today's session (starting it if needed) and open the last one. */
-  const add = async (ids: string[]) => {
-    const ok = await attempt(async () => {
-      const s = active ?? (await startSession())
-      for (const id of ids) await addExerciseToSession(s.id, id)
-      return true
-    })
-    if (!ok) return
-    setExpandedId(ids.at(-1) ?? null)
-    setAdding(false)
-  }
-
-  useEffect(() => {
-    if (expanded) listRef.current?.querySelector(`[data-ex="${CSS.escape(expanded)}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
-  }, [expanded])
-
-  if (active === undefined || !exercises || !sets) return <div className="p-4 text-muted">Loading…</div>
-
-  const editingEx = editingSet ? byId.get(editingSet.exerciseId) : undefined
+  const untried = areaFilter ? areaExercises(exercises, areaFilter, lastAt).untried : []
+  const open = (exId: string) => navigate(`/exercises/${encodeURIComponent(exId)}`, { state: OPENED_FROM_LIST })
+  const rows = (list: Exercise[]) => list.map((ex) => <ExerciseRow key={ex.id} ex={ex} summary={summaries.get(ex.id)} unit={settings.unit} />)
 
   return (
     <div className="px-4 lg:mx-auto lg:max-w-2xl">
-      <PageHeader title={active ? 'Today' : 'Rep Tracker'} right={<SyncPill />} />
+      <PageHeader
+        title="Exercises"
+        right={
+          <>
+            <SyncPill />
+            <button aria-label="Add exercise" className={headerButton} onClick={() => setAdding(true)}>
+              <PlusIcon />
+            </button>
+            <Link to="/settings" aria-label="Settings" className={`${headerButton} -mr-3`}>
+              <GearIcon />
+            </Link>
+          </>
+        }
+      >
+        <ExercisePicker exercises={exercises} onPick={open} />
+        <div role="radiogroup" aria-label="Show" className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+          {[{ key: null, label: 'All' }, ...AREAS.map((a) => ({ key: a.key, label: a.label.split(' / ')[0] }))].map((c) => (
+            <button
+              key={c.label}
+              role="radio"
+              aria-checked={areaFilter === c.key}
+              onClick={() => setAreaFilter(c.key)}
+              className={`min-h-9 shrink-0 rounded-full px-3 text-sm font-semibold transition-colors ${
+                areaFilter === c.key ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:bg-line hover:text-fg'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
 
-      {active ? (
-        <>
-          <SessionHeader session={active} onFinish={() => setFinishing(true)} />
-          {order.length > 0 && (
-            <div className="mb-2 flex justify-end">
-              <button className="text-sm font-semibold text-muted" onClick={() => setEditingOrder((e) => !e)}>
-                {editingOrder ? 'Done' : 'Edit'}
-              </button>
-            </div>
-          )}
-          <div ref={listRef} className="space-y-2">
-            {order.map((id) => (
-              <div key={id} data-ex={id}>
-                <SessionExerciseCard
-                  exercise={byId.get(id)!}
-                  summary={summaries.get(id)}
-                  settings={settings}
-                  currentSets={sets.filter((s) => s.sessionId === active.id && s.exerciseId === id)}
-                  expanded={id === expanded}
-                  onToggle={() => setExpandedId(id === expanded ? COLLAPSED : id)}
-                  onEditSet={setEditingSet}
-                  editing={editingOrder}
-                  onRemove={() => {
-                    const n = summaries.get(id)?.current.length ?? 0
-                    if (n && !confirm(`Remove ${byId.get(id)!.name}? Its ${n} logged sets stay saved.`)) return
-                    void attempt(() => removeExerciseFromSession(active.id, id))
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          <button className="btn-primary mt-3 min-h-14 w-full text-lg" onClick={() => setAdding(true)}>
-            <PlusIcon /> Add exercise
-          </button>
-        </>
-      ) : (
-        <button className="btn-primary mb-4 min-h-14 w-full text-lg" onClick={() => setAdding(true)}>
-          <PlusIcon /> Start session
-        </button>
-      )}
-
-      {areas.length > 0 ? (
-        <section className="mt-6">
-          <h2 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">Last time, by area</h2>
-          <p className="mb-2 text-xs text-muted">Tap an exercise to add it {active ? 'to today' : 'and start a session'}.</p>
-          <div className="space-y-2">
-            {areas.map((a) => (
-              <section key={a.key} className="card overflow-hidden">
-                <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-                  <span className="flex-1">
-                    <span className="font-bold">{a.label}</span>
-                    <span className="ml-2 text-sm text-muted">{formatDate(a.date)}</span>
-                  </span>
-                  <button className="text-sm font-semibold text-accent" onClick={() => void add(a.exercises.map((x) => x.exercise.id))}>
-                    Do again
-                  </button>
-                </div>
-                <ul>
-                  {a.exercises.map(({ exercise: ex, sets: exSets }) => {
-                    const inSession = order.includes(ex.id)
-                    return (
-                      <li key={ex.id} className="border-b border-line last:border-b-0">
-                        <button
-                          className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left"
-                          onClick={() => (inSession ? setExpandedId(ex.id) : void add([ex.id]))}
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-medium">{ex.name}</span>
-                            <span className="block truncate text-sm text-muted tabular-nums">
-                              {formatSetList(
-                                exSets.map((s) => norm(s, settings.unit)),
-                                settings.unit,
-                                ex.isBodyweight,
-                              )}
-                            </span>
-                          </span>
-                          <span className={`shrink-0 text-sm font-semibold ${inSession ? 'text-muted' : 'text-accent'}`}>{inSession ? 'Added' : '+ Add'}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
+      {pinned.length > 0 && (
+        <section aria-label="Pinned" className="mb-4">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-gold">Pinned</h2>
+          <div className="card overflow-hidden">{rows(pinned)}</div>
         </section>
-      ) : (
-        !active && (
-          <p className="mt-2 text-center text-sm text-muted">
-            Your last workout for each body area will show up here after your first session.
-          </p>
-        )
       )}
 
-      <Sheet open={adding} onClose={() => setAdding(false)} title={active ? 'Add exercise' : 'First exercise'}>
-        {adding && <ExercisePicker exercises={exercises} selected={order} onPick={(id) => void add([id])} />}
-      </Sheet>
-      {finishing && active && <FinishSessionSheet open session={active} settings={settings} onClose={() => setFinishing(false)} />}
-      <SetEditorSheet set={editingSet} settings={settings} isBodyweight={!!editingEx?.isBodyweight} onClose={() => setEditingSet(null)} />
-    </div>
-  )
-}
+      {areas.map((a) => (
+        <section key={a.key} aria-label={a.label} className="mb-4">
+          <h2 className="mb-2 flex items-baseline justify-between text-xs font-bold uppercase tracking-wider text-muted">
+            <span>{a.label}</span>
+            <span className="font-normal normal-case tracking-normal">{formatDaysAgo(a.lastAt)}</span>
+          </h2>
+          <div className="card overflow-hidden">{rows(a.exercises)}</div>
+        </section>
+      ))}
 
-function SessionHeader({ session, onFinish }: { session: Session; onFinish: () => void }) {
-  const now = useNow()
-  const setCount = useLiveQuery(
-    async () => (await db.sets.where('sessionId').equals(session.id).toArray()).filter((s) => !s.deleted).length,
-    [session.id],
-  )
-  return (
-    <div className="card mb-3 flex items-center gap-3 p-3">
-      <span className="relative flex h-3 w-3">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-        <span className="relative inline-flex h-3 w-3 rounded-full bg-accent" />
-      </span>
-      <span className="flex-1">
-        <span className="block text-xl font-bold tabular-nums">{formatDuration(now - session.startedAt)}</span>
-        <span className="text-xs text-muted">
-          {session.exerciseOrder.length} {session.exerciseOrder.length === 1 ? 'exercise' : 'exercises'} · {setCount ?? 0} {setCount === 1 ? 'set' : 'sets'}
-        </span>
-      </span>
-      <button className="btn-primary min-h-11" onClick={onFinish}>
-        Finish
-      </button>
+      {untried.length > 0 && (
+        <section aria-label="Not tried yet" className="mb-4">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Not tried yet</h2>
+          <div className="card overflow-hidden">{rows(untried)}</div>
+        </section>
+      )}
+
+      {!areaFilter && areas.length === 0 && <Empty title="No workouts yet">Search above for any exercise and log your first set.</Empty>}
+
+      <EditExerciseSheet open={adding} onClose={() => setAdding(false)} defaultSubGroup={areaFilter ? AREA_BY_KEY[areaFilter].subGroups[0] : undefined} />
+      {id && (
+        <Flyout label={exercises.find((e) => e.id === id)?.name ?? 'Exercise'} onClose={close}>
+          <Outlet />
+        </Flyout>
+      )}
     </div>
   )
 }

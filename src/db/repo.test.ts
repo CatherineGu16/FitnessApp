@@ -1,5 +1,6 @@
+import Dexie from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { db } from './db'
+import { db, FitnessDB } from './db'
 import * as repo from './repo'
 import { SEED_EXERCISES } from './seed'
 
@@ -32,6 +33,43 @@ describe('seed data', () => {
   })
 })
 
+describe('schema upgrade', () => {
+  it('turns isBodyweight into kind and adds built-ins introduced since, keeping user edits', async () => {
+    const name = 'fitness-upgrade-test'
+    await Dexie.delete(name)
+    // A database as version 3 of the app left it.
+    const old = new Dexie(name)
+    old.version(3).stores({
+      exercises: 'id, name, subGroup, movement, updatedAt',
+      sets: 'id, exerciseId, performedAt, updatedAt, [exerciseId+performedAt]',
+      sessions: 'id, status, startedAt, updatedAt',
+      templates: 'id, name, updatedAt',
+      settings: 'id',
+      outbox: '[table+recordId], queuedAt',
+      local: 'key',
+    })
+    const legacy = (id: string, isBodyweight: boolean, extra = {}) => {
+      const { kind: _kind, ...rest } = SEED_EXERCISES.find((e) => e.id === id)!
+      return { ...rest, isBodyweight, ...extra }
+    }
+    await old.table('exercises').bulkAdd([
+      legacy('seed:pull-up', true, { name: 'Strict Pull-Up', updatedAt: 5 }),
+      legacy('seed:bench-press', false),
+    ])
+    old.close()
+
+    const upgraded = new FitnessDB(name)
+    const pull = await upgraded.exercises.get('seed:pull-up')
+    expect(pull).toMatchObject({ kind: 'bodyweight', name: 'Strict Pull-Up', updatedAt: 5 })
+    expect(pull).not.toHaveProperty('isBodyweight')
+    expect((await upgraded.exercises.get('seed:bench-press'))?.kind).toBe('weight')
+    expect((await upgraded.exercises.get('seed:assisted-pull-up'))?.kind).toBe('assisted')
+    expect((await upgraded.exercises.get('seed:dead-hang'))?.kind).toBe('time')
+    upgraded.close()
+    await Dexie.delete(name)
+  })
+})
+
 describe('exercises', () => {
   it('creates a custom exercise with derived body part and queues it for sync', async () => {
     const ex = await repo.createExercise({ name: '  Landmine Press ', subGroup: 'shoulders', movement: 'push' })
@@ -44,6 +82,7 @@ describe('exercises', () => {
 
   it('rejects an empty name', async () => {
     await expect(repo.createExercise({ name: ' ', subGroup: 'abs', movement: 'core' })).rejects.toThrow(/required/)
+    expect((await repo.createExercise({ name: 'L-Sit', subGroup: 'abs', movement: 'core', kind: 'time' })).kind).toBe('time')
   })
 
   it('re-tags body part when the sub-group changes', async () => {
@@ -75,59 +114,13 @@ describe('exercises', () => {
   })
 })
 
-describe('sessions and sets', () => {
-  it('auto-starts a session when logging a set with none active', async () => {
-    expect(await repo.getActiveSession()).toBeUndefined()
-    const set = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
-    const active = await repo.getActiveSession()
-    expect(active?.id).toBe(set.sessionId)
-    expect(active?.exerciseOrder).toEqual([BENCH])
-  })
-
-  it('keeps one active session and groups sets into it', async () => {
-    const s1 = await repo.startSession()
-    const s2 = await repo.startSession()
-    expect(s2.id).toBe(s1.id)
-    await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
-    await repo.logSet({ exerciseId: BENCH, reps: 7, weight: 135, unit: 'lb' })
-    await repo.logSet({ exerciseId: 'seed:pull-up', reps: 10, weight: 0, unit: 'lb' })
-    const sets = await repo.setsForSession(s1.id)
-    expect(sets.map((s) => s.reps)).toEqual([8, 7, 10])
-    expect((await repo.getActiveSession())?.exerciseOrder).toEqual([BENCH, 'seed:pull-up'])
-  })
-
-  it('finishing a session makes the next set start a new one', async () => {
+describe('sets', () => {
+  it('logs standalone sets, listed per exercise oldest first', async () => {
     const first = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
-    const done = await repo.finishSession(first.sessionId, 'felt strong')
-    expect(done.status).toBe('finished')
-    expect(done.endedAt).not.toBeNull()
-    expect(done.note).toBe('felt strong')
-    const second = await repo.logSet({ exerciseId: BENCH, reps: 9, weight: 135, unit: 'lb' })
-    expect(second.sessionId).not.toBe(first.sessionId)
-    expect((await repo.listSessions()).map((s) => s.id)).toEqual([first.sessionId])
-  })
-
-  it('starts a session from a template with its exercise order', async () => {
-    const tpl = await repo.createTemplate('Push Day', [BENCH, 'seed:overhead-press'])
-    const s = await repo.startSession(tpl.id)
-    expect(s.templateId).toBe(tpl.id)
-    expect(s.exerciseOrder).toEqual([BENCH, 'seed:overhead-press'])
-  })
-
-  it('saves a session as a template', async () => {
-    const s = await repo.startSession()
-    await repo.addExerciseToSession(s.id, 'seed:back-squat')
-    await repo.addExerciseToSession(s.id, 'seed:back-squat')
-    const tpl = await repo.saveSessionAsTemplate(s.id, 'Leg Day')
-    expect(tpl.exerciseIds).toEqual(['seed:back-squat'])
-  })
-
-  it('deleting a session deletes its sets', async () => {
-    const set = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
-    await repo.deleteSession(set.sessionId)
-    expect(await repo.setsForSession(set.sessionId)).toEqual([])
-    expect(await repo.setsForExercise(BENCH)).toEqual([])
-    expect(await repo.getActiveSession()).toBeUndefined()
+    await repo.logSet({ exerciseId: 'seed:pull-up', reps: 10, weight: 0, unit: 'lb' })
+    await repo.logSet({ exerciseId: BENCH, reps: 7, weight: 135, unit: 'lb' })
+    expect(first).not.toHaveProperty('sessionId')
+    expect((await repo.setsForExercise(BENCH)).map((s) => s.reps)).toEqual([8, 7])
   })
 
   it('validates reps and weight', async () => {
@@ -136,7 +129,7 @@ describe('sessions and sets', () => {
     await expect(repo.logSet({ exerciseId: BENCH, reps: 5, weight: -5, unit: 'lb' })).rejects.toThrow(/Weight/)
     await expect(repo.logSet({ exerciseId: BENCH, reps: 5, weight: NaN, unit: 'lb' })).rejects.toThrow(/Weight/)
     await expect(repo.logSet({ exerciseId: 'nope', reps: 5, weight: 5, unit: 'lb' })).rejects.toThrow(/not found/)
-    expect(await repo.getActiveSession()).toBeUndefined()
+    expect(await db.sets.count()).toBe(0)
   })
 
   it('edits and deletes sets', async () => {
@@ -152,15 +145,14 @@ describe('sessions and sets', () => {
 describe('offline outbox', () => {
   it('records every change locally with one pending entry per record', async () => {
     const set = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
-    // session + set
-    expect(await repo.pendingChangeCount()).toBe(2)
+    expect(await repo.pendingChangeCount()).toBe(1)
     await repo.updateSet(set.id, { reps: 9 })
     await repo.updateSet(set.id, { reps: 10 })
-    expect(await repo.pendingChangeCount()).toBe(2)
+    expect(await repo.pendingChangeCount()).toBe(1)
     await repo.updateSettings({ unit: 'kg' })
-    expect(await repo.pendingChangeCount()).toBe(3)
+    expect(await repo.pendingChangeCount()).toBe(2)
     const entries = await db.outbox.toArray()
-    expect(entries.map((e) => e.table).sort()).toEqual(['sessions', 'sets', 'settings'])
+    expect(entries.map((e) => e.table).sort()).toEqual(['sets', 'settings'])
   })
 
   it('does not queue anything when a write fails', async () => {

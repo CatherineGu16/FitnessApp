@@ -2,33 +2,52 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { createExercise, deleteExercise, updateExercise } from '../db/repo'
 import { BODY_PARTS, MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
-import type { Exercise, Movement, SubGroup } from '../db/types'
+import type { Exercise, ExerciseKind, Movement, SubGroup } from '../db/types'
+import { OPENED_FROM_LIST } from '../hooks/navigation'
 import { attempt, toast } from '../store/ui'
 import { Sheet } from './ui'
 
+const KINDS: { key: ExerciseKind; label: string; hint: string }[] = [
+  { key: 'weight', label: 'Weighted', hint: 'Weight × reps' },
+  { key: 'bodyweight', label: 'Bodyweight', hint: 'Reps; weight optional' },
+  { key: 'assisted', label: 'Assisted', hint: 'Assistance × reps' },
+  { key: 'time', label: 'Timed', hint: 'Seconds held' },
+]
+
 /** Create a custom exercise, or edit/re-tag any exercise (including built-ins). */
-export function EditExerciseSheet({ open, onClose, exercise }: { open: boolean; onClose: () => void; exercise?: Exercise }) {
+export function EditExerciseSheet({
+  open,
+  onClose,
+  exercise,
+  defaultSubGroup,
+}: {
+  open: boolean
+  onClose: () => void
+  exercise?: Exercise
+  /** Body part preselected for a new exercise. */
+  defaultSubGroup?: SubGroup
+}) {
   return (
     <Sheet open={open} onClose={onClose} title={exercise ? 'Edit exercise' : 'New exercise'}>
-      {open && <Form exercise={exercise} onDone={onClose} />}
+      {open && <Form exercise={exercise} defaultSubGroup={defaultSubGroup} onDone={onClose} />}
     </Sheet>
   )
 }
 
-function Form({ exercise, onDone }: { exercise?: Exercise; onDone: () => void }) {
+function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defaultSubGroup?: SubGroup; onDone: () => void }) {
   const navigate = useNavigate()
   const [name, setName] = useState(exercise?.name ?? '')
   const [aliases, setAliases] = useState(exercise?.aliases.join(', ') ?? '')
-  const [subGroup, setSubGroup] = useState<SubGroup>(exercise?.subGroup ?? 'chest')
+  const [subGroup, setSubGroup] = useState<SubGroup>(exercise?.subGroup ?? defaultSubGroup ?? 'chest')
   const [movement, setMovement] = useState<Movement>(exercise?.movement ?? 'push')
-  const [isBodyweight, setBodyweight] = useState(exercise?.isBodyweight ?? false)
+  const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'weight')
 
   const save = async () => {
     const data = {
       name,
       subGroup,
       movement,
-      isBodyweight,
+      kind,
       aliases: aliases
         .split(',')
         .map((a) => a.trim())
@@ -38,15 +57,15 @@ function Form({ exercise, onDone }: { exercise?: Exercise; onDone: () => void })
     if (!res) return
     toast(exercise ? 'Saved' : `Added ${res.name}`)
     onDone()
-    if (!exercise) navigate(`/exercises/${encodeURIComponent(res.id)}`)
+    if (!exercise) navigate(`/exercises/${encodeURIComponent(res.id)}`, { state: OPENED_FROM_LIST })
   }
 
   const remove = async () => {
     if (!exercise) return
-    if (!confirm(`Delete "${exercise.name}"? Its logged sets stay in your session history.`)) return
+    if (!confirm(`Delete "${exercise.name}"? Its logged sets stay saved.`)) return
     if ((await attempt(() => deleteExercise(exercise.id))) === undefined) return
     onDone()
-    navigate('/exercises')
+    navigate('/', { replace: true })
   }
 
   return (
@@ -77,20 +96,31 @@ function Form({ exercise, onDone }: { exercise?: Exercise; onDone: () => void })
               key={m.key}
               onClick={() => setMovement(m.key)}
               aria-pressed={movement === m.key}
-              className={`btn min-h-11 ${movement === m.key ? 'bg-accent text-on-accent' : 'bg-surface-2'}`}
+              className={`btn min-h-11 ${movement === m.key ? 'bg-accent text-on-accent' : 'bg-surface-2 hover:bg-line'}`}
             >
               {m.label}
             </button>
           ))}
         </div>
       </div>
-      <label className="flex min-h-12 items-center justify-between rounded-xl bg-surface-2 px-3">
-        <span>
-          <span className="block font-medium">Bodyweight exercise</span>
-          <span className="text-xs text-muted">Weight field becomes "added weight"</span>
-        </span>
-        <input type="checkbox" className="h-6 w-6 accent-[var(--accent)]" checked={isBodyweight} onChange={(e) => setBodyweight(e.target.checked)} />
-      </label>
+      <div>
+        <span className="mb-1 block text-sm font-medium text-muted">Type</span>
+        <div className="grid grid-cols-2 gap-2">
+          {KINDS.map((k) => (
+            <button
+              key={k.key}
+              onClick={() => setKind(k.key)}
+              aria-pressed={kind === k.key}
+              className={`flex min-h-14 flex-col items-start justify-center rounded-xl px-3 text-left ${
+                kind === k.key ? 'bg-accent text-on-accent' : 'bg-surface-2 hover:bg-line'
+              }`}
+            >
+              <span className="font-semibold">{k.label}</span>
+              <span className={`text-xs ${kind === k.key ? '' : 'text-muted'}`}>{k.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-muted">Other names (for search, comma separated)</span>
         <input className="input" value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="e.g. db press, flat press" />

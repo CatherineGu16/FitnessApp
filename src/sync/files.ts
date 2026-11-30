@@ -1,7 +1,8 @@
 /**
  * Layout of the data repo:
- *   data/exercises.json  data/sessions.json  data/templates.json  data/settings.json
+ *   data/exercises.json  data/settings.json
  *   data/sets/YYYY-MM.json   (one file per month keeps every file small)
+ * Files from older versions (data/sessions.json, data/templates.json) are ignored, never deleted.
  * Each file is a JSON array with one record per line, sorted by id, for readable git diffs.
  */
 import { db } from '../db/db'
@@ -12,8 +13,6 @@ export const SETS_DIR = 'data/sets'
 
 export const TABLE_FILES: Record<Exclude<SyncedTable, 'sets'>, string> = {
   exercises: 'data/exercises.json',
-  sessions: 'data/sessions.json',
-  templates: 'data/templates.json',
   settings: 'data/settings.json',
 }
 

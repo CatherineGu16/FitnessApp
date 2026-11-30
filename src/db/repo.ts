@@ -8,10 +8,10 @@
 import { newId } from '../lib/id'
 import { db, DEFAULT_SETTINGS } from './db'
 import { SUB_GROUP_TO_BODY_PART } from './taxonomy'
-import type { Exercise, Movement, Session, SetEntry, Settings, SubGroup, SyncedTable, Template, Unit } from './types'
+import type { Exercise, ExerciseKind, Movement, SetEntry, Settings, SubGroup, SyncedTable, Unit } from './types'
 
 // Strictly increasing timestamps, so two writes in the same millisecond still order correctly
-// (set order within a session, and last-write-wins during sync).
+// (set order within a day, and last-write-wins during sync).
 let lastTs = 0
 const now = () => {
   const t = Date.now()
@@ -51,7 +51,7 @@ export interface NewExercise {
   name: string
   subGroup: SubGroup
   movement: Movement
-  isBodyweight?: boolean
+  kind?: ExerciseKind
   aliases?: string[]
 }
 
@@ -67,7 +67,7 @@ export async function createExercise(input: NewExercise): Promise<Exercise> {
       bodyPart: SUB_GROUP_TO_BODY_PART[input.subGroup],
       subGroup: input.subGroup,
       movement: input.movement,
-      isBodyweight: input.isBodyweight ?? false,
+      kind: input.kind ?? 'weight',
       isFavorite: false,
       sortIndex: all.reduce((m, e) => Math.max(m, e.sortIndex), -1) + 1,
       isCustom: true,
@@ -80,7 +80,7 @@ export async function createExercise(input: NewExercise): Promise<Exercise> {
   })
 }
 
-export type ExercisePatch = Partial<Pick<Exercise, 'name' | 'aliases' | 'subGroup' | 'movement' | 'isBodyweight' | 'isFavorite'>>
+export type ExercisePatch = Partial<Pick<Exercise, 'name' | 'aliases' | 'subGroup' | 'movement' | 'kind' | 'isFavorite'>>
 
 export function updateExercise(id: string, patch: ExercisePatch): Promise<Exercise> {
   return db.transaction('rw', db.exercises, db.outbox, async () => {
@@ -140,93 +140,6 @@ export function updateSettings(patch: Partial<Omit<Settings, 'id' | 'updatedAt'>
   })
 }
 
-// ---------- Sessions ----------
-
-export function getActiveSession(): Promise<Session | undefined> {
-  return db.sessions
-    .where('status')
-    .equals('active')
-    .filter((s) => !s.deleted)
-    .first()
-}
-
-/** Start a session (optionally from a template). Only one session can be active; returns it if one exists. */
-export function startSession(templateId: string | null = null): Promise<Session> {
-  return db.transaction('rw', db.sessions, db.templates, db.outbox, async () => {
-    const active = await getActiveSession()
-    if (active) return active
-    const tpl = templateId ? await mustGet(db.templates.get(templateId), 'Template', templateId) : undefined
-    const t = now()
-    const s: Session = {
-      id: newId(),
-      templateId,
-      status: 'active',
-      startedAt: t,
-      endedAt: null,
-      exerciseOrder: tpl ? [...tpl.exerciseIds] : [],
-      note: '',
-      updatedAt: t,
-      deleted: false,
-    }
-    await db.sessions.add(s)
-    await enqueue('sessions', s.id)
-    return s
-  })
-}
-
-function patchSession(id: string, fn: (s: Session) => Partial<Session>): Promise<Session> {
-  return db.transaction('rw', db.sessions, db.outbox, async () => {
-    const s = await mustGet(db.sessions.get(id), 'Session', id)
-    const next: Session = { ...s, ...fn(s), updatedAt: now() }
-    await db.sessions.put(next)
-    await enqueue('sessions', id)
-    return next
-  })
-}
-
-export function finishSession(id: string, note?: string): Promise<Session> {
-  return patchSession(id, (s) => ({ status: 'finished', endedAt: now(), note: note ?? s.note }))
-}
-
-export function setSessionNote(id: string, note: string): Promise<Session> {
-  return patchSession(id, () => ({ note }))
-}
-
-export function addExerciseToSession(sessionId: string, exerciseId: string): Promise<Session> {
-  return patchSession(sessionId, (s) => ({
-    exerciseOrder: s.exerciseOrder.includes(exerciseId) ? s.exerciseOrder : [...s.exerciseOrder, exerciseId],
-  }))
-}
-
-export function removeExerciseFromSession(sessionId: string, exerciseId: string): Promise<Session> {
-  return patchSession(sessionId, (s) => ({ exerciseOrder: s.exerciseOrder.filter((id) => id !== exerciseId) }))
-}
-
-export function reorderSessionExercises(sessionId: string, exerciseOrder: string[]): Promise<Session> {
-  return patchSession(sessionId, () => ({ exerciseOrder }))
-}
-
-/** Delete a session and every set logged in it. */
-export function deleteSession(id: string): Promise<void> {
-  return db.transaction('rw', db.sessions, db.sets, db.outbox, async () => {
-    const s = await mustGet(db.sessions.get(id), 'Session', id)
-    const t = now()
-    await db.sessions.put({ ...s, deleted: true, updatedAt: t })
-    await enqueue('sessions', id)
-    const sets = await db.sets.where('sessionId').equals(id).toArray()
-    for (const set of sets.filter(alive)) {
-      await db.sets.put({ ...set, deleted: true, updatedAt: t })
-      await enqueue('sets', set.id)
-    }
-  })
-}
-
-/** Finished sessions, newest first. */
-export async function listSessions(): Promise<Session[]> {
-  const all = await db.sessions.orderBy('startedAt').reverse().toArray()
-  return all.filter((s) => !s.deleted && s.status === 'finished')
-}
-
 // ---------- Sets ----------
 
 export interface NewSet {
@@ -236,18 +149,14 @@ export interface NewSet {
   unit: Unit
 }
 
-/** Log a set. If no session is active, one is started automatically. */
 export async function logSet(input: NewSet): Promise<SetEntry> {
   validateSetValues(input.reps, input.weight)
-  return db.transaction('rw', [db.exercises, db.sessions, db.templates, db.sets, db.outbox], async () => {
+  return db.transaction('rw', [db.exercises, db.sets, db.outbox], async () => {
     await mustGet(db.exercises.get(input.exerciseId), 'Exercise', input.exerciseId)
-    const session = await startSession()
-    if (!session.exerciseOrder.includes(input.exerciseId)) await addExerciseToSession(session.id, input.exerciseId)
     const t = now()
     const set: SetEntry = {
       id: newId(),
       exerciseId: input.exerciseId,
-      sessionId: session.id,
       performedAt: t,
       reps: input.reps,
       weight: input.weight,
@@ -280,12 +189,6 @@ export function deleteSet(id: string): Promise<void> {
   })
 }
 
-/** Sets in a session, in the order they were performed. */
-export async function setsForSession(sessionId: string): Promise<SetEntry[]> {
-  const sets = await db.sets.where('sessionId').equals(sessionId).toArray()
-  return sets.filter(alive).sort((a, b) => a.performedAt - b.performedAt)
-}
-
 /** All sets for an exercise, oldest first. */
 export async function setsForExercise(exerciseId: string): Promise<SetEntry[]> {
   const sets = await db.sets
@@ -295,54 +198,12 @@ export async function setsForExercise(exerciseId: string): Promise<SetEntry[]> {
   return sets.filter(alive)
 }
 
-// ---------- Templates ----------
-
-export function listTemplates(): Promise<Template[]> {
-  return db.templates.orderBy('name').filter((t) => !t.deleted).toArray()
-}
-
-export async function createTemplate(name: string, exerciseIds: string[]): Promise<Template> {
-  const trimmed = name.trim()
-  if (!trimmed) throw new Error('Template name is required')
-  return db.transaction('rw', db.templates, db.outbox, async () => {
-    const tpl: Template = { id: newId(), name: trimmed, exerciseIds: [...exerciseIds], updatedAt: now(), deleted: false }
-    await db.templates.add(tpl)
-    await enqueue('templates', tpl.id)
-    return tpl
-  })
-}
-
-export function updateTemplate(id: string, patch: Partial<Pick<Template, 'name' | 'exerciseIds'>>): Promise<Template> {
-  return db.transaction('rw', db.templates, db.outbox, async () => {
-    const tpl = await mustGet(db.templates.get(id), 'Template', id)
-    const next: Template = { ...tpl, ...patch, updatedAt: now() }
-    next.name = next.name.trim()
-    if (!next.name) throw new Error('Template name is required')
-    await db.templates.put(next)
-    await enqueue('templates', id)
-    return next
-  })
-}
-
-export function deleteTemplate(id: string): Promise<void> {
-  return db.transaction('rw', db.templates, db.outbox, async () => {
-    const tpl = await mustGet(db.templates.get(id), 'Template', id)
-    await db.templates.put({ ...tpl, deleted: true, updatedAt: now() })
-    await enqueue('templates', id)
-  })
-}
-
-export async function saveSessionAsTemplate(sessionId: string, name: string): Promise<Template> {
-  const s = await mustGet(db.sessions.get(sessionId), 'Session', sessionId)
-  return createTemplate(name, s.exerciseOrder)
-}
-
 // ---------- Sync status ----------
 
 /** Queue every user-modified record, e.g. when connecting a new (possibly empty) remote repo. */
 export function enqueueAllForFullSync(): Promise<void> {
-  return db.transaction('rw', [db.exercises, db.sets, db.sessions, db.templates, db.settings, db.outbox], async () => {
-    const tables = [db.exercises, db.sets, db.sessions, db.templates, db.settings] as const
+  return db.transaction('rw', [db.exercises, db.sets, db.settings, db.outbox], async () => {
+    const tables = [db.exercises, db.sets, db.settings] as const
     for (const table of tables) {
       const rows = (await table.filter((r) => r.updatedAt > 0).toArray()) as { id: string }[]
       for (const r of rows) await enqueue(table.name as SyncedTable, r.id)

@@ -125,3 +125,26 @@ Status (2026-11-21): phases 0–8 implemented, 52 automated tests passing. Remai
 - Rep ceiling before suggesting more weight: **12** (editable in Settings)
 - Body-part groups: **as listed above**, sub-groups collapsible
 - Hosting: **GitHub Pages**
+
+## No sessions (2026-11-30)
+
+Sessions, templates, the session timer and the History tab were removed. Every set stands alone; "a workout" is everything logged on one calendar day, so "Last", "Start with", PRs and charts group by day.
+
+- **Exercises (the only screen)** — pinned exercises first, then every exercise you've done, grouped by body area (Chest, Back, Shoulders, Arms, Legs, Abs, Full body / Cardio), most recent first. Rows show Last (with how long ago), Best and ▶ Start. Search over the whole library is pinned in the header, next to a gear that opens Settings.
+- **Exercise detail** — opens in a flyout over the list (full screen on phones, a right-hand drawer on wider screens; route `/exercises/:id`, so Back closes it). Last / Best / Start with, steppers + Log set, today's sets, PRs, a full line chart (Top weight / Reps / Est. 1RM, record days in gold), and history by day with every set editable.
+- **Data** — `sessionId` is gone from new sets (older synced sets may still carry it; it's ignored). Dexie v3 drops the `sessionId` index; the old `sessions` / `templates` tables are left on the device, unused, so nothing is destroyed. Sync and backup only cover exercises, sets and settings; `data/sessions.json` and `data/templates.json` in the data repo are ignored, never deleted.
+
+The separate exercise-library tab was removed too, along with its grouping modes (body part / movement), sort modes, drag-to-reorder (dnd-kit) and the Settings group-order control. Custom exercises are still added and edited in Settings.
+
+Navigation was then cut to one screen: the bottom tab bar, the desktop sidebar and the Progress tab (date-range filter, PR timeline) were removed. Charts live only in the exercise flyout, always over all time; Settings opens from the header gear and has a Back button.
+
+The sections above describe the original design and are kept for history; where they mention sessions or templates, this section wins.
+
+## Exercise kinds, add button, area filter (2026-11-30)
+
+- `Exercise.kind` replaces `isBodyweight`: `weight` · `bodyweight` · `assisted` · `time`. Dexie v4 converts old records and adds built-ins introduced since a device was set up (Assisted Pull-Up, Dead Hang); records synced from older versions are normalized on merge (`db/legacy.ts`).
+- Sets keep one shape: for `assisted`, `weight` is the assistance (lower is better — the chart axis is flipped); for `time`, `reps` holds seconds and `weight` is 0. Stats compare sets through `load()` so "better" follows the kind; Est. 1RM only applies to weighted/bodyweight.
+- Logging inputs come from `SetInputs`: bodyweight shows reps only until "+ Add weight"; timed shows a Seconds stepper (±5s).
+- Home header: search, area chips (device-local, remembered), + (new exercise), gear (Settings). Filtering to an area also lists that area's untried exercises.
+- Desktop: pointer cursor restored on buttons (Tailwind v4 removed it) and hover states on rows, chips, toggles, steppers and icon buttons.
+
