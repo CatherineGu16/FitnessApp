@@ -32,16 +32,11 @@ export function load(weight: number, kind: ExerciseKind = 'weight'): number {
   return kind === 'assisted' ? -weight : kind === 'time' ? 0 : weight
 }
 
-/** Est. 1RM only means something for loaded lifts. */
-const hasE1rm = (kind: ExerciseKind) => kind === 'weight' || kind === 'bodyweight'
-
-/** Estimated one-rep max (Epley). */
-export function e1rm(weight: number, reps: number): number {
-  if (weight <= 0) return 0
-  return reps <= 1 ? weight : weight * (1 + reps / 30)
-}
-
-/** Heaviest set (least assisted, longest hold); ties go to more reps. */
+/**
+ * The best set, ranked by weight: heaviest first (least assistance for assisted exercises), ties go
+ * to more reps. Free bodyweight sets (no added weight) all tie on weight, so they rank by reps;
+ * timed holds rank by duration. Used for both "Last" (within a day) and "Best" (all time).
+ */
 export function topSet<T extends { weight: number; reps: number }>(sets: T[], kind: ExerciseKind = 'weight'): T | undefined {
   let best: T | undefined
   for (const s of sets) {
@@ -65,68 +60,77 @@ export function lastDaySets<T extends { performedAt: number }>(sets: T[], exclud
   return sets.filter((s) => dayKey(s.performedAt) === latest).sort((a, b) => a.performedAt - b.performedAt)
 }
 
-/**
- * Best set: highest estimated 1RM, or most reps when everything is bodyweight-only (weight 0).
- * Assisted: least assistance, then most reps. Timed: longest hold.
- */
-export function bestSet(sets: NormSet[], kind: ExerciseKind = 'weight'): NormSet | undefined {
-  if (!hasE1rm(kind)) return topSet(sets, kind)
-  if (sets.every((s) => s.weight === 0)) {
-    return sets.reduce<NormSet | undefined>((b, s) => (!b || s.reps > b.reps ? s : b), undefined)
-  }
-  return sets.reduce<NormSet | undefined>(
-    (b, s) => (!b || e1rm(s.weight, s.reps) > e1rm(b.weight, b.reps) ? s : b),
-    undefined,
-  )
-}
-
 export interface Records {
   /** Most reps, or longest hold for timed exercises. */
   maxReps?: NormSet
-  /** Heaviest weight, or least assistance for assisted exercises. */
+  /** Heaviest weight (ties: more reps), or least assistance for assisted exercises. */
   heaviest?: NormSet
-  bestE1rm?: { value: number; set: NormSet }
 }
 
 export function records(sets: NormSet[], kind: ExerciseKind = 'weight'): Records {
   const r: Records = {}
   for (const s of sets) {
     if (!r.maxReps || s.reps > r.maxReps.reps) r.maxReps = s
-    const counts = kind === 'assisted' || (kind !== 'time' && s.weight > 0)
-    if (counts && (!r.heaviest || load(s.weight, kind) > load(r.heaviest.weight, kind))) r.heaviest = s
-    const v = hasE1rm(kind) ? e1rm(s.weight, s.reps) : 0
-    if (v > 0 && (!r.bestE1rm || v > r.bestE1rm.value)) r.bestE1rm = { value: v, set: s }
   }
+  // Only a real load counts: free bodyweight and timed holds have no "heaviest".
+  const loaded = sets.filter((s) => kind === 'assisted' || (kind !== 'time' && s.weight > 0))
+  r.heaviest = topSet(loaded, kind)
   return r
 }
 
 export interface Suggestion {
   weight: number
   reps: number
-  reason: 'reps' | 'weight'
+  /** Versus last workout: a harder load (more weight / less assistance), the same load, or an easier one. */
+  change: 'up' | 'same' | 'down'
 }
 
 /** Seconds added to a timed hold each workout. */
 export const HOLD_STEP = 5
 
+/** Width of the target rep range below its top (the rep ceiling setting): 12 → 8–12. */
+export const REP_RANGE_WIDTH = 4
+
+export const repRange = (repCeiling: number) => ({ low: Math.max(1, repCeiling - REP_RANGE_WIDTH), high: repCeiling })
+
 /**
- * Double progression: add a rep each workout until the rep ceiling, then add one weight step (or
- * take one step of assistance off) and drop back to (ceiling - 4) reps. Unweighted bodyweight and
- * unassisted sets just add reps; timed holds add HOLD_STEP seconds.
+ * Today's target, from every working set of your last workout (the sets at its top load, so warm-ups
+ * don't count), against the target rep range (8–12 by default):
+ *   - every set reached the top        → one step harder (more weight / less assistance) at the bottom of the range
+ *   - every set reached the bottom     → same load, one more rep than your weakest set
+ *   - some sets fell short, best made it → same load, get every set to the bottom of the range
+ *   - even the best set fell short     → one step easier, at the bottom of the range
+ * Free bodyweight (no added weight) has no load to change: one more rep than the weakest set.
+ * Timed holds: HOLD_STEP seconds longer than the longest.
  */
 export function suggestStart(
-  last: { weight: number; reps: number } | undefined,
+  lastWorkout: { weight: number; reps: number }[],
   opts: { repCeiling: number; step: number; kind: ExerciseKind },
 ): Suggestion | undefined {
-  if (!last) return undefined
-  if (opts.kind === 'time') return { weight: 0, reps: last.reps + HOLD_STEP, reason: 'reps' }
-  const unloaded = (opts.kind === 'bodyweight' || opts.kind === 'assisted') && last.weight === 0
-  if (last.reps < opts.repCeiling || unloaded) return { weight: last.weight, reps: last.reps + 1, reason: 'reps' }
-  const weight = opts.kind === 'assisted' ? Math.max(0, last.weight - opts.step) : last.weight + opts.step
-  return { weight, reps: Math.max(1, opts.repCeiling - 4), reason: 'weight' }
+  const top = topSet(lastWorkout, opts.kind)
+  if (!top) return undefined
+  if (opts.kind === 'time') return { weight: 0, reps: top.reps + HOLD_STEP, change: 'same' }
+
+  const working = lastWorkout.filter((s) => s.weight === top.weight).map((s) => s.reps)
+  const weakest = Math.min(...working)
+  const best = Math.max(...working)
+  const { low, high } = repRange(opts.repCeiling)
+
+  const freeBodyweight = (opts.kind === 'bodyweight' || opts.kind === 'assisted') && top.weight === 0
+  if (freeBodyweight) return { weight: 0, reps: weakest + 1, change: 'same' }
+
+  // Assisted: a harder load is *less* assistance.
+  const harder = opts.kind === 'assisted' ? -opts.step : opts.step
+  if (weakest >= high) return { weight: Math.max(0, top.weight + harder), reps: low, change: 'up' }
+  if (weakest >= low) return { weight: top.weight, reps: weakest + 1, change: 'same' }
+  if (best >= low) return { weight: top.weight, reps: low, change: 'same' }
+  const easier = top.weight - harder
+  // Can't go below an empty load; repeat it and aim for the bottom of the range instead.
+  if (easier < 0 || (opts.kind === 'weight' && easier === 0)) return { weight: top.weight, reps: low, change: 'same' }
+  return { weight: easier, reps: low, change: 'down' }
 }
 
-export type PRKind = 'weight' | 'reps' | 'e1rm'
+export type PRKind = 'weight' | 'reps'
 
 /**
  * Which records a new set beats. The first time you do an exercise sets a baseline, not a PR.
@@ -142,11 +146,6 @@ export function detectPRs(set: NormSet, previous: NormSet[], kind: ExerciseKind 
   if (repsAtOrAbove.length === 0 || set.reps > Math.max(...repsAtOrAbove)) {
     if (!prs.includes('weight')) prs.push('reps')
   }
-  if (hasE1rm(kind)) {
-    const bestPrev = Math.max(0, ...previous.map((s) => e1rm(s.weight, s.reps)))
-    const cur = e1rm(set.weight, set.reps)
-    if (cur > 0 && cur > bestPrev) prs.push('e1rm')
-  }
   return prs
 }
 
@@ -156,12 +155,11 @@ export interface ProgressPoint {
   /** Heaviest weight that day, or least assistance for assisted exercises. */
   topWeight: number
   maxReps: number
-  e1rm: number
   /** Metrics on which this day beat every earlier one. The first day is a baseline, not a record. */
   records: Metric[]
 }
 
-const METRICS = ['topWeight', 'maxReps', 'e1rm'] as const
+const METRICS = ['topWeight', 'maxReps'] as const
 
 /** One point per day, oldest first. */
 export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): ProgressPoint[] {
@@ -180,7 +178,6 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
       date: Math.min(...list.map((s) => s.performedAt)),
       topWeight: kind === 'assisted' ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
       maxReps: Math.max(...list.map((s) => s.reps)),
-      e1rm: hasE1rm(kind) ? Math.round(Math.max(...list.map((s) => e1rm(s.weight, s.reps))) * 10) / 10 : 0,
       records: [] as Metric[],
     }))
     .sort((a, b) => a.date - b.date)
@@ -191,12 +188,11 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
     })
 }
 
-export type Metric = 'topWeight' | 'maxReps' | 'e1rm'
+export type Metric = 'topWeight' | 'maxReps'
 
 export const METRIC_LABELS: Record<Metric, string> = {
   topWeight: 'Top weight',
   maxReps: 'Most reps',
-  e1rm: 'Est. 1RM',
 }
 
 /** Chart label for a metric, in the exercise's own terms. */

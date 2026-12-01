@@ -6,11 +6,12 @@ See [PLAN.md](PLAN.md) for the full design.
 
 ## Features
 
-- **Every row shows** `Last 135 lb × 8 · Best 140 lb × 8 · ▶ 135 lb × 9`. "Start" adds one rep each workout until you reach the rep ceiling (12 by default), then adds one weight step.
+- **Every row shows** `Last 135 lb × 8 · Best 140 lb × 8 · ▶ 135 lb × 9`. ▶ is today's suggestion, from every working set of your last workout against an 8–12 rep range: all sets hit 12 → one weight step up at 8 reps; all hit 8 → same weight, one more rep than your weakest set; only some hit 8 → same weight, aim for 8; none did → one step down. It stays fixed for the day and prefills your first set.
 - **Logging** uses big +/- steppers that are prefilled for you, so recording a set takes one tap. A PR toast and a vibration fire when you beat a record.
 - **One screen lists every exercise you've done, grouped by body part**, with pinned favorites first and fuzzy search over the whole library pinned at the top (searching "rdl" finds Romanian Deadlift). There are no sessions or timers: each set stands on its own, and everything logged on one day counts as that day's workout.
-- **Tap an exercise** to open its details in a flyout: log sets and see a line chart of your progress (top weight, reps, estimated 1RM, with record days highlighted) plus your full history.
+- **Tap an exercise** to open its details in a flyout: log sets and see a line chart of your progress (top weight or reps, with record days highlighted) plus your full history.
 - **Four kinds of exercise**: weighted (weight × reps), bodyweight (reps; "+ Add weight" for weighted variations), assisted (assistance × reps, where less assistance counts as progress, e.g. Assisted Pull-Up vs. Pull-Up), and timed holds (seconds, e.g. Dead Hang). Records, suggestions and charts follow each kind's rules.
+- **Best and records are ranked by weight** (heaviest wins, more reps breaks a tie); free bodyweight ranks by reps, assisted by least assistance, timed by longest hold.
 - **+ in the header** adds a new exercise to the library; **area chips** (All, Chest, Back, Shoulders, Arms, Legs, Abs, Full body) narrow the page to one body area, including its exercises you haven't tried yet.
 - **No tab bar** — Settings (units, theme, custom exercises, GitHub sync, backup) is the gear in the top header.
 - **Units** are lb by default, with kg available in Settings.

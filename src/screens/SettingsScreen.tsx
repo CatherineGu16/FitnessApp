@@ -9,6 +9,7 @@ import type { Exercise, Unit } from '../db/types'
 import { useExercises, usePendingCount, useSettings } from '../hooks/data'
 import { downloadText, exportBackup, importBackup } from '../lib/backup'
 import { formatRelative } from '../lib/format'
+import { REP_RANGE_WIDTH, repRange } from '../lib/stats'
 import { connect, disconnect, syncNow, unlock, useSync } from '../sync/engine'
 import { attempt, toast, useUI } from '../store/ui'
 
@@ -50,10 +51,11 @@ export function SettingsScreen() {
         </Row>
         <div className="p-3">
           <p className="mb-2 text-sm text-muted">
-            "Start with" adds a rep each workout until you hit the rep ceiling, then adds one weight step.
+            "Start with" targets {repRange(settings.repCeiling).low}–{settings.repCeiling} reps. Once every working set reaches {settings.repCeiling}, it adds one
+            weight step; if even your best set falls short of {repRange(settings.repCeiling).low}, it drops one.
           </p>
           <div className="flex gap-3">
-            <Stepper label="Rep ceiling" value={settings.repCeiling} step={1} min={2} max={50} integer onChange={(repCeiling) => void attempt(() => updateSettings({ repCeiling }))} />
+            <Stepper label="Top of rep range" value={settings.repCeiling} step={1} min={REP_RANGE_WIDTH + 1} max={50} integer onChange={(repCeiling) => void attempt(() => updateSettings({ repCeiling }))} />
             <Stepper
               label={`Step (${settings.unit})`}
               value={settings.weightStep[settings.unit]}

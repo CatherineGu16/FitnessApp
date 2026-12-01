@@ -137,6 +137,29 @@ describe('exercise detail', () => {
 /** The "Today" list inside an exercise flyout. */
 const todayIn = async (flyout: HTMLElement) => (await within(flyout).findByRole('heading', { name: 'Today' })).parentElement!
 
+describe('suggestions', () => {
+  it('prefills the first set of the day from the suggestion, and the suggestion holds for the rest of the day', async () => {
+    // Last workout: every set reached 12 at 135 → today's suggestion is 140 × 8.
+    await pastSet('seed:bench-press', 3, 135, 12, 0)
+    await pastSet('seed:bench-press', 3, 135, 12, 1)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    const start = (await within(flyout).findByText('Start with')).parentElement!
+    expect(start).toHaveTextContent('140 lb × 8')
+    expect(start).toHaveTextContent('+5 lb')
+    await waitFor(() => expect(within(flyout).getByLabelText('lb')).toHaveValue(140))
+    expect(within(flyout).getByLabelText('Reps')).toHaveValue(8)
+
+    fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '6' } })
+    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set' }))
+    expect(await todayIn(flyout)).toHaveTextContent('140 lb × 6')
+    // Same plan all day; the next set copies the one just logged.
+    expect(start).toHaveTextContent('140 lb × 8')
+    expect(within(flyout).getByLabelText('Reps')).toHaveValue(6)
+  })
+})
+
 describe('exercise kinds', () => {
   it('bodyweight exercises log reps only, with weight optional', async () => {
     await go('#/exercises/seed%3Apush-up')

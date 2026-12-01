@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { db, DEFAULT_SETTINGS } from '../db/db'
 import type { Exercise, ExerciseKind, SetEntry, Settings } from '../db/types'
-import { bestSet, dayKey, lastDaySets, norm, suggestStart, topSet, type NormSet, type Suggestion } from '../lib/stats'
+import { dayKey, lastDaySets, norm, suggestStart, topSet, type NormSet, type Suggestion } from '../lib/stats'
 
 export function useSettings(): Settings {
   return useLiveQuery(() => db.settings.get('app'), []) ?? DEFAULT_SETTINGS
@@ -61,8 +61,8 @@ export function summarize(
     last,
     lastSets: prev,
     lastAt: prev[0]?.performedAt,
-    best: bestSet(all, ex.kind),
-    start: suggestStart(last, {
+    best: topSet(all, ex.kind),
+    start: suggestStart(prev, {
       repCeiling: settings.repCeiling,
       step: settings.weightStep[settings.unit],
       kind: ex.kind,
@@ -117,9 +117,12 @@ export function useIsDesktop(): boolean {
   return m
 }
 
-/** Prefill for the next set: copy the last set from today, else the last set from the previous workout. */
+/**
+ * Prefill for the next set: copy your previous set from today; for the first set of the day, use
+ * today's suggestion (else your last set from the previous workout).
+ */
 export function nextSetDefaults(summary: ExerciseSummary | undefined, kind: ExerciseKind, unit: 'lb' | 'kg') {
-  const seed = summary?.current.at(-1) ?? summary?.lastSets.at(-1)
+  const seed = summary?.current.at(-1) ?? summary?.start ?? summary?.lastSets.at(-1)
   if (seed) return { weight: seed.weight, reps: seed.reps }
   if (kind === 'time') return { weight: 0, reps: 30 }
   if (kind === 'bodyweight') return { weight: 0, reps: 8 }

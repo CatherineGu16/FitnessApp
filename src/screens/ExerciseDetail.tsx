@@ -19,7 +19,7 @@ import { attempt, toast } from '../store/ui'
 const ProgressChart = lazy(() => import('../components/ProgressChart'))
 
 const prLabel = (pr: PRKind, kind: ExerciseKind) =>
-  pr === 'weight' ? (kind === 'assisted' ? 'Least assistance' : 'Heaviest weight') : pr === 'reps' ? (kind === 'time' ? 'Longest hold' : 'Most reps') : 'Best est. 1RM'
+  pr === 'weight' ? (kind === 'assisted' ? 'Least assistance' : 'Heaviest weight') : kind === 'time' ? 'Longest hold' : 'Most reps'
 
 const KIND_LABELS: Record<ExerciseKind, string> = { weight: '', bodyweight: 'Bodyweight', assisted: 'Assisted', time: 'Timed' }
 
@@ -28,7 +28,7 @@ function metricsFor(kind: ExerciseKind, points: ProgressPoint[]): Metric[] {
   if (kind === 'time') return ['maxReps']
   if (kind === 'assisted') return ['topWeight', 'maxReps']
   if (kind === 'bodyweight' && points.every((p) => p.topWeight === 0)) return ['maxReps']
-  return ['topWeight', 'maxReps', 'e1rm']
+  return ['topWeight', 'maxReps']
 }
 
 /** One exercise: log sets, records, progress chart and history. Shown in a flyout over the home list. */
@@ -84,16 +84,24 @@ export function ExerciseDetail() {
   const recs = records(summary.all, kind)
   const points = progressSeries(summary.all, kind)
   const metrics = metricsFor(kind, points)
+  // Free bodyweight and timed holds have no weight record; everything else leads with it.
+  const showHeaviest = kind === 'weight' || kind === 'assisted' || (kind === 'bodyweight' && !!recs.heaviest)
   const chartMetric: Metric = metrics.includes(metric) ? metric : metrics[0]
   const startSub = !summary.start
     ? 'First time'
-    : summary.start.reason === 'weight'
+    : summary.start.change === 'up'
       ? kind === 'assisted'
         ? `−${step} ${unit} assist`
         : `+${step} ${unit}`
-      : kind === 'time'
-        ? `+${HOLD_STEP}s`
-        : '+1 rep'
+      : summary.start.change === 'down'
+        ? kind === 'assisted'
+          ? `+${step} ${unit} assist`
+          : `−${step} ${unit}`
+        : kind === 'time'
+          ? `+${HOLD_STEP}s`
+          : summary.start.weight === 0 && kind !== 'weight'
+            ? 'Beat your last'
+            : 'Same weight'
   const todayRaw = rawSets.filter((s) => dayKey(s.performedAt) === today).sort((a, b) => a.performedAt - b.performedAt)
 
   const onLog = async () => {
@@ -179,14 +187,14 @@ export function ExerciseDetail() {
           <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold">
             <TrophyIcon width={16} height={16} /> Personal records
           </h2>
-          <dl className={`grid gap-2 text-center ${kind === 'time' ? 'grid-cols-1' : kind === 'assisted' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          <dl className={`grid gap-2 text-center ${showHeaviest ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {showHeaviest && (
+              <Record
+                label={kind === 'assisted' ? 'Least assist' : kind === 'bodyweight' ? 'Most added' : 'Heaviest'}
+                value={recs.heaviest ? formatSet(recs.heaviest, unit, kind) : '—'}
+              />
+            )}
             <Record label={kind === 'time' ? 'Longest hold' : 'Most reps'} value={recs.maxReps ? formatSet(recs.maxReps, unit, kind) : '—'} />
-            {kind !== 'time' && (
-              <Record label={kind === 'assisted' ? 'Least assist' : 'Heaviest'} value={recs.heaviest ? formatSet(recs.heaviest, unit, kind) : '—'} />
-            )}
-            {(kind === 'weight' || kind === 'bodyweight') && (
-              <Record label="Est. 1RM" value={recs.bestE1rm ? `${Math.round(recs.bestE1rm.value)} ${unit}` : '—'} />
-            )}
           </dl>
         </section>
       )}
