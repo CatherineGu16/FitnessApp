@@ -177,3 +177,10 @@ Free bodyweight: weakest + 1 rep. Timed: longest + 5s. It's computed from the mo
 **Past dates.** The logger has a date control (default today) to log sets on an earlier date when importing history. Backdated sets go straight into history and don't trigger PR toasts. A logged set's date isn't editable (that would move it between monthly sync files); delete and re-log instead.
 
 **Upgrade (Dexie v5).** Untouched built-ins are replaced with the new definitions; edited built-ins keep the user's edits and only gain missing muscles/equipment; new built-ins are added. Records synced from older versions get muscles/equipment filled from the built-in list by id.
+
+## Merging custom exercises into the library (2026-12-02)
+
+A custom exercise (e.g. one made before the library had it) can be merged into a library exercise from its edit form, or from Settings → Exercises → Added by you. The picker suggests library exercises matching its name; the confirm step shows how many sets move and warns when the two measure sets differently (e.g. weighted → bodyweight makes the weight "added weight"). Timed ↔ rep-based merges are refused, since a timed set's reps are seconds. `mergeExercise` moves every live set, carries a pin over and soft-deletes the custom exercise with `mergedInto`, in one transaction. `remapMergedSets` runs after each sync pull so sets another device logged to the merged exercise before syncing follow it (chains included).
+
+Also fixed: disconnecting while a sync was in flight let the finishing sync re-save the sync settings and status, reconnecting the device; a pass now drops its results if the connection changed.
+

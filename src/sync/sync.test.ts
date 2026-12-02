@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/db'
 import * as repo from '../db/repo'
 import type { SyncConfig } from './credentials'
-import { syncOnce } from './engine'
+import { connect, disconnect, syncOnce, useSync } from './engine'
 import { parse, setFileFor } from './files'
 import { ConflictError, fromBase64, GitHubClient, toBase64, type RemoteFile } from './github'
 import { mergeRecords } from './merge'
@@ -127,6 +127,18 @@ describe('syncOnce', () => {
     expect(local).not.toHaveProperty('isBodyweight')
   })
 
+  it('moves sets another device logged to an exercise merged here', async () => {
+    const remote = new FakeRemote()
+    const ex = await repo.createExercise({ name: 'Lat Pull Down', subGroup: 'back', movement: 'pull' })
+    await repo.mergeExercise(ex.id, 'seed:lat-pulldown')
+    const t = Date.UTC(2026, 10, 3)
+    remote.write(setFileFor(t), [{ id: 'other-device', exerciseId: ex.id, performedAt: t, reps: 7, weight: 100, unit: 'lb', updatedAt: t, deleted: false }])
+    await syncOnce(remote, cfg0)
+    expect((await db.sets.get('other-device'))?.exerciseId).toBe('seed:lat-pulldown')
+    // Queued so the fix reaches GitHub (and the other device) on the next pass.
+    expect(await db.outbox.get(['sets', 'other-device'])).toBeTruthy()
+  })
+
   it('pulls records written by another device', async () => {
     const remote = new FakeRemote()
     const t = Date.UTC(2026, 10, 1)
@@ -199,3 +211,33 @@ describe('mergeRecords', () => {
     expect(res).toEqual({ applied: [], invalid: 4 })
   })
 })
+
+describe('disconnecting', () => {
+  it('during a sync leaves the device disconnected, without re-saving sync settings', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let reachedSync!: () => void
+    const syncing = new Promise<void>((r) => (reachedSync = r))
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/repos/me/fitness-data')) {
+        return new Response(JSON.stringify({ full_name: 'me/fitness-data', private: true, permissions: { push: true } }), { status: 200 })
+      }
+      reachedSync()
+      await gate
+      return new Response('[]', { status: 404 })
+    })
+    try {
+      const connecting = connect('me', 'github_pat_x')
+      await syncing
+      await disconnect()
+      release()
+      await connecting
+      expect(useSync.getState()).toMatchObject({ status: 'disconnected', repo: null })
+      expect(await db.local.get('sync.config')).toBeUndefined()
+      expect(await db.local.get('sync.token')).toBeUndefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+

@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it } from 'vitest'
 import App from './App'
 import { db } from './db/db'
-import { resetApp, go } from './test/app'
+import * as repo from './db/repo'
+import { go, resetApp } from './test/app'
 
-/** End-to-end tests of exercise details and editing: muscles and equipment. */
+/** End-to-end tests of exercise details and editing: muscles, equipment, merging. */
 beforeEach(resetApp)
 
 describe('muscles and equipment', () => {
@@ -66,3 +67,53 @@ describe('muscles and equipment', () => {
     )
   })
 })
+
+describe('merging a custom exercise into the library', () => {
+  it('suggests the library match, moves the sets there and removes the custom exercise', async () => {
+    const ex = await repo.createExercise({ name: 'Lat Pull Down', subGroup: 'back', movement: 'pull' })
+    await db.sets.bulkAdd([
+      { id: 'c1', exerciseId: ex.id, performedAt: Date.now() - 3 * 864e5, reps: 10, weight: 100, unit: 'lb', updatedAt: 1, deleted: false },
+      { id: 'c2', exerciseId: ex.id, performedAt: Date.now() - 3 * 864e5 + 1, reps: 9, weight: 100, unit: 'lb', updatedAt: 1, deleted: false },
+    ])
+    await go(`#/exercises/${encodeURIComponent(ex.id)}`)
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Lat Pull Down' })
+    fireEvent.click(await within(flyout).findByRole('button', { name: 'Edit exercise' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit exercise' })).getByRole('button', { name: /Merge it into the library exercise/ }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Merge Lat Pull Down' })
+    const suggested = within(await within(sheet).findByRole('list', { name: 'Library exercises' })).getAllByRole('button')
+    expect(suggested[0]).toHaveTextContent('Lat Pulldown')
+    fireEvent.click(suggested[0])
+    expect(within(sheet).getByText(/Move 2 sets from/)).toHaveTextContent('Move 2 sets from Lat Pull Down to Lat Pulldown and remove Lat Pull Down?')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Merge into Lat Pulldown' }))
+
+    // Lands on the library exercise, with the history that moved.
+    const target = await screen.findByRole('dialog', { name: 'Lat Pulldown' })
+    expect(await within(target).findByRole('button', { name: /^Edit 100 lb × 10 on/ })).toBeInTheDocument()
+    expect(await screen.findByText('Moved 2 sets to Lat Pulldown')).toBeInTheDocument()
+    expect((await db.exercises.get(ex.id))?.deleted).toBe(true)
+  })
+
+  it('warns when the library exercise measures sets differently, and blocks timed ↔ reps', async () => {
+    const ex = await repo.createExercise({ name: 'Weighted Pullups', subGroup: 'back', movement: 'pull' })
+    await go('#/settings')
+    render(<App />)
+    const mine = await screen.findByRole('region', { name: 'Added by you' })
+    fireEvent.click(within(mine).getByRole('button', { name: /Weighted Pullups/ }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit exercise' })).getByRole('button', { name: /Merge it into the library exercise/ }))
+    const sheet = await screen.findByRole('dialog', { name: `Merge ${ex.name}` })
+
+    fireEvent.change(await within(sheet).findByLabelText('Search the library'), { target: { value: 'pull-up' } })
+    fireEvent.click(within(await within(sheet).findByRole('list', { name: 'Library exercises' })).getByRole('button', { name: /^Pull-Up/ }))
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Pull-Up is bodyweight, so the weights you logged will count as weight added to your bodyweight.')
+    expect(within(sheet).getByRole('button', { name: 'Merge into Pull-Up' })).toBeEnabled()
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    fireEvent.change(within(sheet).getByLabelText('Search the library'), { target: { value: 'plank' } })
+    fireEvent.click(within(within(sheet).getByRole('list', { name: 'Library exercises' })).getByRole('button', { name: /^Plank/ }))
+    expect(within(sheet).getByRole('alert')).toHaveTextContent("Can't merge")
+    expect(within(sheet).getByRole('button', { name: 'Merge into Plank' })).toBeDisabled()
+  })
+})
+

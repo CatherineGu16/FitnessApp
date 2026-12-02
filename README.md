@@ -15,6 +15,7 @@ See [PLAN.md](PLAN.md) for the full design.
 - **~160 built-in exercises** covering typical LA Fitness equipment (Life Fitness pin-stack machines, Hammer Strength Iso-Lateral plate-loaded machines, cable stations, Smith machine) plus free-weight, kettlebell and bodyweight moves. Machines use their placard names, and combination machines (e.g. Hip Abductor / Hip Adductor) are separate exercises.
 - **Muscles:** every exercise has a general group (e.g. Back) plus its specific target and also-works muscles (e.g. Lat Pulldown → Latissimus dorsi; also biceps, teres major, rhomboids, rear delts) and its equipment, all shown in its details and editable. Search matches muscle names too ("lats", "rear delt").
 - **+ in the header** adds a new exercise to the library. The **split selector** — Body part, Push / Pull / Legs, Upper / Lower, Arnold — and its chips narrow the page to one training day, including that day's exercises you haven't tried yet.
+- **Merging:** an exercise you added yourself (say, before the library had it) can be merged into its library equivalent from its edit form (or Settings → Exercises → Added by you). Its sets move over, a pin carries over, and it's removed; sets another device logged to it are moved when they sync.
 - **Past dates:** pick a date in the logger to import sets you recorded elsewhere; they go straight into history.
 - **No tab bar** — Settings (units, theme, custom exercises, GitHub sync, backup) is the gear in the top header.
 - **Units** are lb by default, with kg available in Settings.

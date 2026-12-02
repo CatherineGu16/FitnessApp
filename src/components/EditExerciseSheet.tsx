@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { createExercise, deleteExercise, updateExercise } from '../db/repo'
 import { BODY_PARTS, EQUIPMENT, MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SubGroup } from '../db/types'
 import { OPENED_FROM_LIST } from '../hooks/navigation'
 import { attempt, toast } from '../store/ui'
+import { MergeExercise } from './MergeExercise'
 import { MusclePicker } from './MusclePicker'
 import { Sheet } from './ui'
 
@@ -15,7 +16,10 @@ const KINDS: { key: ExerciseKind; label: string; hint: string }[] = [
   { key: 'time', label: 'Timed', hint: 'Seconds held' },
 ]
 
-/** Create a custom exercise, or edit/re-tag any exercise (including built-ins). */
+/**
+ * Create a custom exercise, or edit/re-tag any exercise (including built-ins). An exercise you added
+ * can also be merged into its library equivalent, which moves its sets there.
+ */
 export function EditExerciseSheet({
   open,
   onClose,
@@ -28,14 +32,50 @@ export function EditExerciseSheet({
   /** Body part preselected for a new exercise. */
   defaultSubGroup?: SubGroup
 }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [merging, setMerging] = useState(false)
+  const close = () => {
+    setMerging(false)
+    onClose()
+  }
+  const title = merging && exercise ? `Merge ${exercise.name}` : exercise ? 'Edit exercise' : 'New exercise'
   return (
-    <Sheet open={open} onClose={onClose} title={exercise ? 'Edit exercise' : 'New exercise'}>
-      {open && <Form exercise={exercise} defaultSubGroup={defaultSubGroup} onDone={onClose} />}
+    <Sheet open={open} onClose={close} title={title}>
+      {open &&
+        (merging && exercise ? (
+          <MergeExercise
+            exercise={exercise}
+            onCancel={() => setMerging(false)}
+            onMerged={(into, moved) => {
+              toast(`Moved ${moved} ${moved === 1 ? 'set' : 'sets'} to ${into.name}`)
+              close()
+              // The merged exercise is gone; show where its history went. If its own panel was open,
+              // replace it (it no longer exists); from elsewhere (Settings), open the new one on top.
+              // Keep that entry's own state so Close still goes back the way it came.
+              const onItsPanel = location.pathname === `/exercises/${encodeURIComponent(exercise.id)}`
+              navigate(`/exercises/${encodeURIComponent(into.id)}`, { replace: onItsPanel, state: onItsPanel ? location.state : OPENED_FROM_LIST })
+            }}
+          />
+        ) : (
+          <Form exercise={exercise} defaultSubGroup={defaultSubGroup} onDone={close} onMerge={exercise?.isCustom ? () => setMerging(true) : undefined} />
+        ))}
     </Sheet>
   )
 }
 
-function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defaultSubGroup?: SubGroup; onDone: () => void }) {
+function Form({
+  exercise,
+  defaultSubGroup,
+  onDone,
+  onMerge,
+}: {
+  exercise?: Exercise
+  defaultSubGroup?: SubGroup
+  onDone: () => void
+  /** Offered for exercises you added: merge into a library exercise instead. */
+  onMerge?: () => void
+}) {
   const navigate = useNavigate()
   const [name, setName] = useState(exercise?.name ?? '')
   const [aliases, setAliases] = useState(exercise?.aliases.join(', ') ?? '')
@@ -144,6 +184,14 @@ function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defa
         <span className="mb-1 block text-sm font-medium text-muted">Other names (for search, comma separated)</span>
         <input className="input" value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="e.g. db press, flat press" />
       </label>
+      {onMerge && (
+        <div className="rounded-xl bg-surface-2 p-3 text-sm">
+          <p className="text-muted">Same as an exercise in the library?</p>
+          <button className="mt-1 min-h-10 font-semibold text-accent hover:underline" onClick={onMerge}>
+            Merge it into the library exercise…
+          </button>
+        </div>
+      )}
       <div className="flex gap-2 pt-2">
         {exercise && (
           <button className="btn-ghost text-danger" onClick={remove}>

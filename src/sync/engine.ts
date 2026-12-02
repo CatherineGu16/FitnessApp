@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie'
 import { create } from 'zustand'
 import { db } from '../db/db'
-import { enqueueAllForFullSync } from '../db/repo'
+import { enqueueAllForFullSync, remapMergedSets } from '../db/repo'
 import type { OutboxEntry } from '../db/types'
 import { clearCredentials, loadConfig, loadToken, saveConfig, saveToken, type SyncConfig } from './credentials'
 import { DATA_DIR, fileForRecord, localRecordsFor, parse, serialize, SETS_DIR, tableForFile } from './files'
@@ -71,6 +71,8 @@ export async function syncOnce(remote: Remote, cfg: SyncConfig, onProgress?: (cf
     cfg = { ...cfg, shas }
     await onProgress?.(cfg)
   }
+  // Sets pulled from a device that didn't know an exercise was merged yet; queued for the next pass.
+  await remapMergedSets()
   return { ...cfg, shas, lastSyncAt: Date.now() }
 }
 
@@ -122,17 +124,24 @@ export function syncNow(): Promise<void> {
   clearTimeout(timer)
   set({ status: 'syncing' })
   const c = client
+  // Disconnecting (or connecting elsewhere) mid-sync replaces `client`; a pass that finishes after
+  // that must not save its progress or status, or it would bring the old connection back.
+  const current = () => client === c
   running = (async () => {
     try {
-      cfg = await syncOnce(c, cfg!, async (partial) => {
+      const next = await syncOnce(c, cfg!, async (partial) => {
+        if (!current()) return
         cfg = partial
         await saveConfig(partial)
       })
-      await saveConfig(cfg)
+      if (!current()) return
+      cfg = next
+      await saveConfig(next)
       failures = 0
-      set({ status: 'idle', error: null, lastSyncAt: cfg.lastSyncAt })
+      set({ status: 'idle', error: null, lastSyncAt: next.lastSyncAt })
       if ((await db.outbox.count()) > 0) schedule(2_000)
     } catch (e) {
+      if (!current()) return
       if (e instanceof NetworkError) {
         set({ status: 'offline', error: null })
         scheduleRetry()

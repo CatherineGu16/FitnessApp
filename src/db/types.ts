@@ -91,6 +91,8 @@ export interface Exercise extends SyncFields {
   isFavorite: boolean
   sortIndex: number
   isCustom: boolean
+  /** Set when this (deleted) exercise was merged into another; its sets belong there. */
+  mergedInto?: string
 }
 
 export interface SetEntry extends SyncFields {

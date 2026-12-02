@@ -173,6 +173,57 @@ describe('sets', () => {
   })
 })
 
+describe('merging a custom exercise into the library', () => {
+  const custom = () => repo.createExercise({ name: 'Lat Pull Down', subGroup: 'back', movement: 'pull' })
+
+  it('moves every set, carries a pin over, and removes the custom exercise', async () => {
+    const ex = await custom()
+    await repo.toggleFavorite(ex.id)
+    const a = await repo.logSet({ exerciseId: ex.id, reps: 10, weight: 100, unit: 'lb' })
+    await repo.logSet({ exerciseId: ex.id, reps: 8, weight: 110, unit: 'lb' })
+    const gone = await repo.logSet({ exerciseId: ex.id, reps: 1, weight: 1, unit: 'lb' })
+    await repo.deleteSet(gone.id)
+    await repo.logSet({ exerciseId: 'seed:lat-pulldown', reps: 12, weight: 90, unit: 'lb' })
+
+    const { moved, into } = await repo.mergeExercise(ex.id, 'seed:lat-pulldown')
+    expect(moved).toBe(2)
+    expect(into).toMatchObject({ id: 'seed:lat-pulldown', isFavorite: true })
+    expect((await repo.setsForExercise('seed:lat-pulldown')).map((s) => s.reps)).toEqual([10, 8, 12])
+    expect(await repo.setsForExercise(ex.id)).toEqual([])
+    expect(await db.exercises.get(ex.id)).toMatchObject({ deleted: true, mergedInto: 'seed:lat-pulldown', isFavorite: false })
+    expect((await repo.listExercises()).map((e) => e.id)).not.toContain(ex.id)
+    // The moved sets, the removed exercise and the newly pinned one are all queued for sync.
+    expect(await db.outbox.get(['sets', a.id])).toBeTruthy()
+    expect(await db.outbox.get(['exercises', ex.id])).toBeTruthy()
+    // Deleted sets stay where they were.
+    expect((await db.sets.get(gone.id))?.exerciseId).toBe(ex.id)
+  })
+
+  it('refuses merges that would corrupt data, changing nothing', async () => {
+    const ex = await custom()
+    await repo.logSet({ exerciseId: ex.id, reps: 10, weight: 100, unit: 'lb' })
+    await expect(repo.mergeExercise(ex.id, ex.id)).rejects.toThrow(/itself/)
+    await expect(repo.mergeExercise('seed:bench-press', 'seed:lat-pulldown')).rejects.toThrow(/you added/)
+    // A timed hold's "reps" are seconds.
+    await expect(repo.mergeExercise(ex.id, 'seed:plank')).rejects.toThrow(/timed/)
+    expect(await repo.setsForExercise(ex.id)).toHaveLength(1)
+    expect((await db.exercises.get(ex.id))?.deleted).toBe(false)
+  })
+
+  it('moves sets that arrive later for a merged exercise, following chains', async () => {
+    const a = await custom()
+    const b = await repo.createExercise({ name: 'Pulldown (cable)', subGroup: 'back', movement: 'pull' })
+    await repo.mergeExercise(a.id, b.id)
+    await repo.mergeExercise(b.id, 'seed:lat-pulldown')
+    // As if synced in from a device that hadn't heard about either merge.
+    await db.sets.add({ id: 'late', exerciseId: a.id, performedAt: 5, reps: 9, weight: 95, unit: 'lb', updatedAt: 5, deleted: false })
+    expect(await repo.remapMergedSets()).toBe(1)
+    expect(await db.sets.get('late')).toMatchObject({ exerciseId: 'seed:lat-pulldown' })
+    expect(await db.outbox.get(['sets', 'late'])).toBeTruthy()
+    expect(await repo.remapMergedSets()).toBe(0)
+  })
+})
+
 describe('offline outbox', () => {
   it('records every change locally with one pending entry per record', async () => {
     const set = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })

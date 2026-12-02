@@ -122,6 +122,65 @@ export function deleteExercise(id: string): Promise<void> {
   })
 }
 
+/**
+ * Merge a custom exercise into another one (normally its library equivalent): every set moves over,
+ * a pin carries over, and the custom exercise is removed, all in one transaction. The removed
+ * exercise remembers where it went (`mergedInto`) so sets another device logged to it before
+ * syncing are moved too (see remapMergedSets). Timed and non-timed exercises can't be merged,
+ * because a timed set's "reps" are seconds.
+ */
+export function mergeExercise(fromId: string, intoId: string): Promise<{ moved: number; into: Exercise }> {
+  if (fromId === intoId) return Promise.reject(new Error("An exercise can't be merged into itself"))
+  return db.transaction('rw', [db.exercises, db.sets, db.outbox], async () => {
+    const from = await mustGet(db.exercises.get(fromId), 'Exercise', fromId)
+    let into = await mustGet(db.exercises.get(intoId), 'Exercise', intoId)
+    if (!from.isCustom) throw new Error('Only exercises you added can be merged')
+    if ((from.kind === 'time') !== (into.kind === 'time')) {
+      throw new Error(`${from.name} and ${into.name} can't be merged: one is timed (seconds) and the other counts reps`)
+    }
+    const t = now()
+    const sets = (await db.sets.where('exerciseId').equals(fromId).toArray()).filter(alive)
+    for (const s of sets) {
+      await db.sets.put({ ...s, exerciseId: intoId, updatedAt: t })
+      await enqueue('sets', s.id)
+    }
+    await db.exercises.put({ ...from, deleted: true, isFavorite: false, mergedInto: intoId, updatedAt: t })
+    await enqueue('exercises', fromId)
+    if (from.isFavorite && !into.isFavorite) {
+      into = { ...into, isFavorite: true, updatedAt: t }
+      await db.exercises.put(into)
+      await enqueue('exercises', intoId)
+    }
+    return { moved: sets.length, into }
+  })
+}
+
+/**
+ * Move sets that still point at a merged exercise to where it was merged (following chains). This
+ * catches sets another device logged before it learned about the merge; run after each sync pull.
+ */
+export function remapMergedSets(): Promise<number> {
+  return db.transaction('rw', [db.exercises, db.sets, db.outbox], async () => {
+    const merged = new Map((await db.exercises.toArray()).filter((e) => e.deleted && e.mergedInto).map((e) => [e.id, e.mergedInto!]))
+    if (merged.size === 0) return 0
+    const resolve = (id: string) => {
+      const seen = new Set<string>()
+      while (merged.has(id) && !seen.has(id)) {
+        seen.add(id)
+        id = merged.get(id)!
+      }
+      return id
+    }
+    const sets = (await db.sets.where('exerciseId').anyOf([...merged.keys()]).toArray()).filter(alive)
+    const t = now()
+    for (const s of sets) {
+      await db.sets.put({ ...s, exerciseId: resolve(s.exerciseId), updatedAt: t })
+      await enqueue('sets', s.id)
+    }
+    return sets.length
+  })
+}
+
 /** Persist a custom drag-and-drop order. Only exercises whose position changed are touched. */
 export function reorderExercises(orderedIds: string[]): Promise<void> {
   return db.transaction('rw', db.exercises, db.outbox, async () => {

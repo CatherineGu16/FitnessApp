@@ -67,15 +67,15 @@ export function Stepper({
     <div className="flex-1">
       <div className="mb-1 text-center text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
       <div className="flex items-center rounded-2xl bg-surface-2">
-        <button aria-label={`Decrease ${label}`} className="tap grid h-14 w-14 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(-step)}>
+        <button aria-label={`Decrease ${label}`} className="tap grid h-14 w-12 shrink-0 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(-step)}>
           <MinusIcon />
         </button>
-        <div className="relative flex-1">
+        <div className="relative min-w-0 flex-1">
           <input
             aria-label={label}
             type="number"
             inputMode={integer ? 'numeric' : 'decimal'}
-            className="h-14 w-full bg-transparent text-center text-2xl font-bold tabular-nums outline-none"
+            className={`h-14 w-full min-w-0 bg-transparent text-center font-bold tabular-nums outline-none ${text.length > 5 ? 'text-base' : text.length > 3 ? 'text-xl' : 'text-2xl'}`}
             value={text}
             onFocus={(e) => {
               editing.current = true
@@ -93,7 +93,7 @@ export function Stepper({
           />
           {suffix && <span className="pointer-events-none absolute right-1 bottom-1 text-[10px] text-muted">{suffix}</span>}
         </div>
-        <button aria-label={`Increase ${label}`} className="tap grid h-14 w-14 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(step)}>
+        <button aria-label={`Increase ${label}`} className="tap grid h-14 w-12 shrink-0 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(step)}>
           <PlusIcon />
         </button>
       </div>
