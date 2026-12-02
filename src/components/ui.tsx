@@ -171,7 +171,7 @@ export function SyncPill() {
       tone = 'text-danger'
       break
     case 'needsToken':
-      text = pending ? `${pending} pending · sign in` : 'Sign in to sync'
+      text = pending ? `${pending} pending · access key needed` : 'Access key needed'
       tone = 'text-gold'
       break
     case 'disconnected':

@@ -37,7 +37,7 @@ class FakeRemote {
   }
 }
 
-const cfg0: SyncConfig = { owner: 'me', repo: 'data', remember: false, shas: {}, lastSyncAt: null }
+const cfg0: SyncConfig = { owner: 'me', repo: 'data', shas: {}, lastSyncAt: null }
 const BENCH = 'seed:bench-press'
 
 beforeEach(async () => {
@@ -73,7 +73,7 @@ describe('GitHubClient', () => {
 
   it('maps 401 to an auth error without leaking the token', async () => {
     const fake = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch
-    await expect(new GitHubClient('secret-token', 'me', 'data', fake).getRepo()).rejects.toThrow(/rejected the token/)
+    await expect(new GitHubClient('secret-token', 'me', 'data', fake).getRepo()).rejects.toThrow(/rejected the access key/)
     await expect(new GitHubClient('secret-token', 'me', 'data', fake).getRepo()).rejects.not.toThrow(/secret-token/)
   })
 })

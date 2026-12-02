@@ -78,11 +78,11 @@ export class GitHubClient {
     } catch {
       throw new NetworkError('Could not reach GitHub')
     }
-    if (res.status === 401) throw new AuthError('GitHub rejected the token (expired or revoked?)')
+    if (res.status === 401) throw new AuthError('GitHub rejected the access key. It may have expired or been deleted.')
     if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') {
       throw new HttpError('GitHub rate limit reached — will retry', 403)
     }
-    if (res.status === 403) throw new AuthError('Token lacks permission for this repo (needs Contents: read & write)')
+    if (res.status === 403) throw new AuthError('This access key doesn\'t have permission for the repo. It needs Contents set to Read and write.')
     return res
   }
 

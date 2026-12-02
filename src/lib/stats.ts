@@ -1,5 +1,5 @@
 import type { ExerciseKind, SetEntry, Unit } from '../db/types'
-import { convertWeight, roundForDisplay } from './units'
+import { displayWeight } from './units'
 
 export type SetLike = Pick<SetEntry, 'reps' | 'weight' | 'unit' | 'performedAt'>
 
@@ -7,6 +7,14 @@ export type SetLike = Pick<SetEntry, 'reps' | 'weight' | 'unit' | 'performedAt'>
 export function dayKey(t: number): string {
   const d = new Date(t)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** A time on calendar day `day` ("YYYY-MM-DD"), at `now`'s local time of day, so sets logged in a row stay in order. */
+export function onDay(day: string, now: number): number {
+  const [y, m, d] = day.split('-').map(Number)
+  const t = new Date(now)
+  t.setFullYear(y, m - 1, d)
+  return t.getTime()
 }
 
 /** A set expressed in the user's display unit. */
@@ -19,7 +27,7 @@ export interface NormSet {
 
 export const norm = (s: SetLike, unit: Unit): NormSet => ({
   reps: s.reps,
-  weight: roundForDisplay(convertWeight(s.weight, s.unit, unit)),
+  weight: displayWeight(s.weight, s.unit, unit),
   performedAt: s.performedAt,
   day: dayKey(s.performedAt),
 })
@@ -190,7 +198,7 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
 
 export type Metric = 'topWeight' | 'maxReps'
 
-export const METRIC_LABELS: Record<Metric, string> = {
+const METRIC_LABELS: Record<Metric, string> = {
   topWeight: 'Top weight',
   maxReps: 'Most reps',
 }

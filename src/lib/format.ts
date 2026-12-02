@@ -1,6 +1,7 @@
 import type { ExerciseKind, Unit } from '../db/types'
 
-const num = (w: number) => (Number.isInteger(w) ? String(w) : w.toFixed(1))
+/** Up to two decimals, no trailing zeros: 135, 62.5, 21.25. */
+const num = (w: number) => String(Math.round(w * 100) / 100)
 
 /** "135 lb × 8"; "BW × 15" / "BW+25 × 8" (bodyweight); "40 lb assist × 8" (assisted); "1:05" (timed). */
 export function formatSet(s: { weight: number; reps: number }, unit: Unit, kind: ExerciseKind = 'weight'): string {

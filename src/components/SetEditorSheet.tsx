@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { deleteSet, updateSet } from '../db/repo'
 import type { ExerciseKind, SetEntry, Settings } from '../db/types'
-import { convertWeight, roundForDisplay } from '../lib/units'
+import { displayWeight } from '../lib/units'
 import { attempt } from '../store/ui'
 import { SetInputs } from './SetInputs'
 import { Sheet } from './ui'
@@ -27,7 +27,8 @@ export function SetEditorSheet({
 
 function Editor({ set, settings, kind, onDone }: { set: SetEntry; settings: Settings; kind: ExerciseKind; onDone: () => void }) {
   const unit = settings.unit
-  const initialWeight = roundForDisplay(convertWeight(set.weight, set.unit, unit))
+  // Exact in the set's own unit, so editing reps or nudging the weight never drifts it.
+  const initialWeight = displayWeight(set.weight, set.unit, unit)
   const [weight, setWeight] = useState(initialWeight)
   const [reps, setReps] = useState(set.reps)
   return (

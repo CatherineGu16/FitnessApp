@@ -12,7 +12,7 @@ const REQUIRED: Record<SyncedTable, Record<string, string>> = {
   settings: { unit: 'string', repCeiling: 'number' },
 }
 
-export function isValidRecord(table: SyncedTable, r: unknown): r is Rec {
+function isValidRecord(table: SyncedTable, r: unknown): r is Rec {
   if (!r || typeof r !== 'object') return false
   const o = r as Record<string, unknown>
   if (typeof o.id !== 'string' || typeof o.updatedAt !== 'number' || !Number.isFinite(o.updatedAt)) return false

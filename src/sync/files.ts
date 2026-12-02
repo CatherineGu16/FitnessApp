@@ -11,7 +11,7 @@ import type { SyncedTable } from '../db/types'
 export const DATA_DIR = 'data'
 export const SETS_DIR = 'data/sets'
 
-export const TABLE_FILES: Record<Exclude<SyncedTable, 'sets'>, string> = {
+const TABLE_FILES: Record<Exclude<SyncedTable, 'sets'>, string> = {
   exercises: 'data/exercises.json',
   settings: 'data/settings.json',
 }

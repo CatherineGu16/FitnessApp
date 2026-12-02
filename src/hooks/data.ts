@@ -90,31 +90,32 @@ export function useSummaries(
   }, [exercises, sets, settings, today])
 }
 
-/** Today's day key; changes at midnight so "today" and "last time" roll over. */
+/**
+ * Today's day key ("YYYY-MM-DD"). It flips exactly at local midnight, so a set logged just after
+ * midnight counts as today (not "last workout"), and is re-checked when the app comes back to the
+ * foreground, since phones pause timers while asleep.
+ */
 export function useToday(): string {
-  return dayKey(useNow(60_000))
-}
-
-/** Re-render on an interval (for live timers). */
-export function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now())
+  const [today, setToday] = useState(() => dayKey(Date.now()))
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(t)
-  }, [intervalMs])
-  return now
-}
-
-export function useIsDesktop(): boolean {
-  const q = '(min-width: 1024px)'
-  const [m, setM] = useState(() => window.matchMedia(q).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(q)
-    const h = () => setM(mq.matches)
-    mq.addEventListener('change', h)
-    return () => mq.removeEventListener('change', h)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      setToday(dayKey(Date.now()))
+      clearTimeout(timer)
+      const midnight = new Date()
+      midnight.setHours(24, 0, 0, 0)
+      timer = setTimeout(refresh, midnight.getTime() - Date.now() + 50)
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
-  return m
+  return today
 }
 
 /**

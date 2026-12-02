@@ -5,7 +5,7 @@ import { enqueueAllForFullSync } from '../db/repo'
 import type { OutboxEntry } from '../db/types'
 import { clearCredentials, loadConfig, loadToken, saveConfig, saveToken, type SyncConfig } from './credentials'
 import { DATA_DIR, fileForRecord, localRecordsFor, parse, serialize, SETS_DIR, tableForFile } from './files'
-import { AuthError, ConflictError, GitHubClient, NetworkError } from './github'
+import { AuthError, ConflictError, GitHubClient, HttpError, NetworkError } from './github'
 import { mergeRecords } from './merge'
 
 type Remote = Pick<GitHubClient, 'listDir' | 'getFile' | 'putFile'>
@@ -83,7 +83,6 @@ interface SyncState {
   error: string | null
   lastSyncAt: number | null
   repo: string | null
-  remember: boolean
 }
 
 export const useSync = create<SyncState>(() => ({
@@ -91,7 +90,6 @@ export const useSync = create<SyncState>(() => ({
   error: null,
   lastSyncAt: null,
   repo: null,
-  remember: false,
 }))
 
 const BACKOFF_MS = [5_000, 30_000, 120_000, 600_000]
@@ -151,32 +149,41 @@ export function syncNow(): Promise<void> {
   return running
 }
 
-/** Validate a token + repo. Refuses public repos so workout data never lands somewhere public. */
+/** The private repo your data is saved to. The setup steps ask you to create it with this name. */
+export const DATA_REPO = 'fitness-data'
+
+/** Validate an access key + repo. Refuses public repos so workout data never lands somewhere public. */
 async function verify(owner: string, repo: string, token: string) {
   const c = new GitHubClient(token, owner, repo)
-  const info = await c.getRepo()
-  if (!info.isPrivate) throw new Error(`${info.fullName} is public. Use a private repo for your workout data.`)
-  if (info.canPush === false) throw new Error(`This token can't write to ${info.fullName}.`)
+  const info = await c.getRepo().catch((e) => {
+    if (e instanceof HttpError && e.status === 404) {
+      throw new Error(`Couldn't find a repo named ${repo} on ${owner}'s GitHub that this access key can use. Check the username, create the repo, or give the key access to it.`)
+    }
+    throw e
+  })
+  if (!info.isPrivate) throw new Error(`${info.fullName} is public. Make it private (repo Settings → Danger Zone) to keep your workouts private.`)
+  if (info.canPush === false) throw new Error(`This access key can't save to ${info.fullName}. Set Contents to Read and write.`)
   return c
 }
 
-export async function connect(owner: string, repo: string, token: string, remember: boolean) {
-  const c = await verify(owner.trim(), repo.trim(), token.trim())
-  await saveToken(token.trim(), remember)
-  cfg = { owner: c.owner, repo: c.repo, remember, shas: {}, lastSyncAt: null }
+/** Connect this device to `<owner>/fitness-data` with a fine-grained access key, then sync. */
+export async function connect(owner: string, token: string) {
+  const c = await verify(owner.trim(), DATA_REPO, token.trim())
+  await saveToken(token.trim())
+  cfg = { owner: c.owner, repo: c.repo, shas: {}, lastSyncAt: null }
   await saveConfig(cfg)
   client = c
   failures = 0
   await enqueueAllForFullSync()
-  set({ repo: `${c.owner}/${c.repo}`, remember, status: 'idle', error: null, lastSyncAt: null })
+  set({ repo: `${c.owner}/${c.repo}`, status: 'idle', error: null, lastSyncAt: null })
   await syncNow()
 }
 
-/** Re-enter the token after a session ended (when "remember" was off). */
-export async function unlock(token: string) {
+/** Replace the access key (it expired or was revoked, or this device needs it again), then sync. */
+export async function updateAccessKey(token: string) {
   if (!cfg) throw new Error('Not connected')
   const c = await verify(cfg.owner, cfg.repo, token.trim())
-  await saveToken(token.trim(), cfg.remember)
+  await saveToken(token.trim())
   client = c
   failures = 0
   set({ status: 'idle', error: null })
@@ -188,7 +195,7 @@ export async function disconnect() {
   client = null
   cfg = null
   await clearCredentials()
-  set({ status: 'disconnected', error: null, lastSyncAt: null, repo: null, remember: false })
+  set({ status: 'disconnected', error: null, lastSyncAt: null, repo: null })
 }
 
 export async function initSync() {
@@ -210,7 +217,7 @@ export async function initSync() {
 
   cfg = await loadConfig()
   if (!cfg) return
-  set({ repo: `${cfg.owner}/${cfg.repo}`, remember: cfg.remember, lastSyncAt: cfg.lastSyncAt })
+  set({ repo: `${cfg.owner}/${cfg.repo}`, lastSyncAt: cfg.lastSyncAt })
   const token = await loadToken()
   if (!token) {
     set({ status: 'needsToken' })

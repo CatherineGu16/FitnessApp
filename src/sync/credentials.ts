@@ -1,15 +1,13 @@
 /**
- * Where the GitHub token lives. There is no OS keychain in a browser, so:
- *  - default: sessionStorage only (gone when the tab/app session ends; re-enter next time)
- *  - opt-in "remember on this device": stored in the device-only `local` IndexedDB table
- * Either way it is never synced, exported, logged, or placed in a URL.
+ * Where the GitHub access key (fine-grained token) lives: the device-only `local` IndexedDB table,
+ * so you enter it once per device. It is never synced, exported, logged, or placed in a URL, and is
+ * only ever sent to api.github.com. Disconnecting deletes it.
  */
 import { db } from '../db/db'
 
 export interface SyncConfig {
   owner: string
   repo: string
-  remember: boolean
   /** Last blob sha seen/pushed for each remote file — lets us skip unchanged files. */
   shas: Record<string, string>
   lastSyncAt: number | null
@@ -27,15 +25,13 @@ export async function saveConfig(cfg: SyncConfig): Promise<void> {
 }
 
 export async function loadToken(): Promise<string | null> {
-  const s = sessionStorage.getItem(TOKEN_KEY)
-  if (s) return s
-  return ((await db.local.get(TOKEN_KEY))?.value as string | undefined) ?? null
+  // Older versions could keep the key for the browser session only; still honour that one.
+  return ((await db.local.get(TOKEN_KEY))?.value as string | undefined) ?? sessionStorage.getItem(TOKEN_KEY)
 }
 
-export async function saveToken(token: string, remember: boolean): Promise<void> {
-  sessionStorage.setItem(TOKEN_KEY, token)
-  if (remember) await db.local.put({ key: TOKEN_KEY, value: token })
-  else await db.local.delete(TOKEN_KEY)
+export async function saveToken(token: string): Promise<void> {
+  await db.local.put({ key: TOKEN_KEY, value: token })
+  sessionStorage.removeItem(TOKEN_KEY)
 }
 
 export async function clearCredentials(): Promise<void> {

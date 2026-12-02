@@ -44,7 +44,7 @@ function validateSetValues(reps: number, weight: number) {
 // ---------- Exercises ----------
 
 /** Known muscles only, no repeats, and nothing listed as both target and also-works. */
-export function cleanMuscles(m: MuscleMap): MuscleMap {
+function cleanMuscles(m: MuscleMap): MuscleMap {
   const valid = (list: string[]) => [...new Set(list)].filter((k) => k in MUSCLE_LABELS) as MuscleMap['target']
   const target = valid(m.target)
   return { target, secondary: valid(m.secondary).filter((k) => !target.includes(k)) }
@@ -164,7 +164,7 @@ export interface NewSet {
 }
 
 /** Earliest date a set can be logged for, to catch typos when importing history. */
-export const EARLIEST_SET = Date.UTC(1990, 0, 1)
+const EARLIEST_SET = Date.UTC(1990, 0, 1)
 
 /** Log a set now, or at `performedAt` when importing a set done on an earlier date. */
 export async function logSet(input: NewSet): Promise<SetEntry> {

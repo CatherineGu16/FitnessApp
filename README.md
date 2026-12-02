@@ -45,19 +45,18 @@ On your phone, open the site and choose **Share → Add to Home Screen** (iOS) o
 
 ## Sync to a private repo
 
-1. Create a **private** GitHub repo, e.g. `fitness-data`.
-2. Create a **fine-grained personal access token**:
-   - **Repository access:** only that repo.
-   - **Permissions:** Contents: Read and write, and nothing else.
-   - Set an expiry date.
-3. In the app, open **Settings → Backup to GitHub** and enter your username, the repo name, and the token.
+In the app, open **Settings (gear) → Sync across devices**. The steps are also shown there, with links:
 
-How the token is handled:
+1. [Create a new repo](https://github.com/new) named **`fitness-data`**. Choose **Private** and leave everything else empty.
+2. [Create a fine-grained access key](https://github.com/settings/personal-access-tokens/new). Under Repository access pick **Only select repositories** and choose `fitness-data`. Under Permissions, set **Contents** to **Read and write**. Pick an expiration date and copy the key.
+3. Enter your GitHub username and paste the key, then tap **Connect**. Do this once on each device (on iPhone/iPad, inside the installed app rather than Safari).
 
-- By default it's kept only for the current app session.
-- If you choose "Remember on this device", it's stored in this browser's local database.
-- It is never uploaded, exported, logged, or put in a URL.
-- The app talks only to `api.github.com`, which is enforced by a Content-Security-Policy.
+The app checks the repo is private and that the key can save to it before connecting. When a key expires, Settings asks for a new one.
+
+How the access key is handled:
+
+- It stays on this device (in the app's local database) and is only ever sent to `api.github.com`, which is enforced by a Content-Security-Policy.
+- It is never synced, exported, logged, or put in a URL. **Disconnect…** removes it from the device; your data stays on the device and in the repo.
 
 Data layout in the repo:
 
