@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { SEED_EXERCISES } from './seed'
 import { normalizeExercise } from './legacy'
+import { SEED_EXERCISES } from './seed'
 import type { Exercise, LocalEntry, OutboxEntry, SetEntry, Settings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +46,22 @@ export class FitnessDB extends Dexie {
         })
         const have = new Set(await table.toCollection().primaryKeys())
         await table.bulkAdd(SEED_EXERCISES.filter((e) => !have.has(e.id)))
+      })
+    // Muscles and equipment, and a much larger built-in library. Untouched built-ins take the new
+    // definitions (some names were clarified; ids never change); edited ones keep the user's edits
+    // and only gain the missing fields.
+    this.version(5)
+      .stores({})
+      .upgrade(async (tx) => {
+        const table = tx.table('exercises')
+        const existing = new Map((await table.toArray()).map((e: Exercise) => [e.id, e]))
+        for (const seed of SEED_EXERCISES) {
+          const cur = existing.get(seed.id)
+          if (!cur || cur.updatedAt === 0) await table.put(seed)
+        }
+        await table.toCollection().modify((e) => {
+          Object.assign(e, normalizeExercise(e))
+        })
       })
 
     this.on('populate', (tx) => {

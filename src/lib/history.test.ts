@@ -1,39 +1,58 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
+import { SPLIT_BY_KEY } from '../db/taxonomy'
 import { formatSetList } from './format'
-import { areaExercises, doneByArea, doneFirst } from './history'
+import { doneByGroup, doneFirst, untried } from './history'
 
-describe('doneByArea', () => {
-  it('groups done exercises by area in standard order, most recent first, skipping untouched areas', () => {
-    const lastAt = new Map([
-      ['seed:back-squat', 30],
-      ['seed:tricep-pushdown', 12],
-      ['seed:barbell-curl', 11],
-      ['seed:leg-press', 21],
-    ])
-    const areas = doneByArea(SEED_EXERCISES, (id) => lastAt.get(id))
+const lastAt = new Map([
+  ['seed:back-squat', 30],
+  ['seed:tricep-pushdown', 12],
+  ['seed:barbell-curl', 11],
+  ['seed:leg-press', 21],
+  ['seed:bench-press', 8],
+])
+const seen = (id: string) => lastAt.get(id)
+const groups = (key: string) => SPLIT_BY_KEY[key as keyof typeof SPLIT_BY_KEY].groups
+
+describe('doneByGroup', () => {
+  it('groups done exercises by body area in standard order, most recent first, skipping empty areas', () => {
+    const areas = doneByGroup(SEED_EXERCISES, groups('bodyPart'), seen)
     expect(areas.map((a) => [a.label, a.lastAt])).toEqual([
+      ['Chest', 8],
       ['Arms', 12],
       ['Legs', 30],
     ])
-    expect(areas[0].exercises.map((e) => e.name)).toEqual(['Tricep Pushdown', 'Barbell Curl'])
-    // Legs merges quads/hamstrings/glutes/calves
-    expect(areas[1].exercises.map((e) => e.name)).toEqual(['Back Squat', 'Leg Press'])
+    expect(areas[1].exercises.map((e) => e.name)).toEqual(['Tricep Pushdown', 'Barbell Curl'])
+    // Legs merges quads/hamstrings/glutes/adductors/calves
+    expect(areas[2].exercises.map((e) => e.name)).toEqual(['Back Squat', 'Leg Press'])
+  })
+
+  it('groups by push/pull/legs using the movement tag', () => {
+    const ppl = doneByGroup(SEED_EXERCISES, groups('ppl'), seen)
+    expect(ppl.map((g) => [g.label, g.exercises.map((e) => e.name)])).toEqual([
+      ['Push', ['Tricep Pushdown', 'Bench Press']],
+      ['Pull', ['Barbell Curl']],
+      ['Legs', ['Back Squat', 'Leg Press']],
+    ])
+  })
+
+  it('groups by upper/lower and the Arnold split', () => {
+    expect(doneByGroup(SEED_EXERCISES, groups('upperLower'), seen).map((g) => g.label)).toEqual(['Upper', 'Lower'])
+    expect(doneByGroup(SEED_EXERCISES, groups('arnold'), seen).map((g) => [g.label, g.exercises.length])).toEqual([
+      ['Chest & Back', 1],
+      ['Shoulders & Arms', 2],
+      ['Legs', 2],
+    ])
   })
 })
 
-describe('areaExercises', () => {
-  it('splits an area into done (most recent first) and untried, ignoring other areas', () => {
-    const lastAt = new Map([['seed:tricep-pushdown', 5], ['seed:barbell-curl', 9], ['seed:back-squat', 20]])
-    const { done, untried } = areaExercises(SEED_EXERCISES, 'arms', (id) => lastAt.get(id))
-    expect(done.map((e) => e.id)).toEqual(['seed:barbell-curl', 'seed:tricep-pushdown'])
-    expect(untried.length).toBeGreaterThan(0)
-    expect([...done, ...untried].every((e) => e.subGroup === 'arms')).toBe(true)
-  })
-
-  it('merges lower-body sub-groups into legs', () => {
-    const { untried } = areaExercises(SEED_EXERCISES, 'legs', () => undefined)
-    expect(new Set(untried.map((e) => e.subGroup))).toEqual(new Set(['quads', 'hamstrings', 'glutes', 'calves']))
+describe('untried', () => {
+  it('lists a group\'s exercises not done yet, in library order', () => {
+    const push = groups('ppl').find((g) => g.key === 'push')!
+    const list = untried(SEED_EXERCISES, push.matches, seen)
+    expect(list.every((e) => e.movement === 'push')).toBe(true)
+    expect(list.map((e) => e.id)).not.toContain('seed:bench-press')
+    expect(list.map((e) => e.sortIndex)).toEqual([...list.map((e) => e.sortIndex)].sort((a, b) => a - b))
   })
 })
 

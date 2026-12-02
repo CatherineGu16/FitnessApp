@@ -49,12 +49,13 @@ describe('schema upgrade', () => {
       local: 'key',
     })
     const legacy = (id: string, isBodyweight: boolean, extra = {}) => {
-      const { kind: _kind, ...rest } = SEED_EXERCISES.find((e) => e.id === id)!
+      const { kind: _kind, muscles: _muscles, equipment: _equipment, ...rest } = SEED_EXERCISES.find((e) => e.id === id)!
       return { ...rest, isBodyweight, ...extra }
     }
     await old.table('exercises').bulkAdd([
       legacy('seed:pull-up', true, { name: 'Strict Pull-Up', updatedAt: 5 }),
       legacy('seed:bench-press', false),
+      { ...legacy('seed:chest-fly', false), name: 'Chest Fly' },
     ])
     old.close()
 
@@ -65,6 +66,12 @@ describe('schema upgrade', () => {
     expect((await upgraded.exercises.get('seed:bench-press'))?.kind).toBe('weight')
     expect((await upgraded.exercises.get('seed:assisted-pull-up'))?.kind).toBe('assisted')
     expect((await upgraded.exercises.get('seed:dead-hang'))?.kind).toBe('time')
+    // v5: the edited built-in keeps its name but gains muscles and equipment; untouched ones take
+    // the new definitions, including clarified names on the same id.
+    expect(pull).toMatchObject({ muscles: { target: ['lats'] }, equipment: 'bodyweight' })
+    expect(await upgraded.exercises.get('seed:bench-press')).toMatchObject({ muscles: { target: ['pecs'] }, equipment: 'barbell' })
+    expect((await upgraded.exercises.get('seed:hip-adductor'))?.subGroup).toBe('adductors')
+    expect((await upgraded.exercises.get('seed:chest-fly'))?.name).toBe('Dumbbell Fly')
     upgraded.close()
     await Dexie.delete(name)
   })
@@ -83,6 +90,20 @@ describe('exercises', () => {
   it('rejects an empty name', async () => {
     await expect(repo.createExercise({ name: ' ', subGroup: 'abs', movement: 'core' })).rejects.toThrow(/required/)
     expect((await repo.createExercise({ name: 'L-Sit', subGroup: 'abs', movement: 'core', kind: 'time' })).kind).toBe('time')
+  })
+
+  it('stores muscles without repeats or overlap, and equipment', async () => {
+    const ex = await repo.createExercise({
+      name: 'Landmine Row',
+      subGroup: 'back',
+      movement: 'pull',
+      equipment: 'barbell',
+      muscles: { target: ['lats', 'lats', 'trapsMid'], secondary: ['lats', 'biceps', 'bogus' as never] },
+    })
+    expect(ex).toMatchObject({ equipment: 'barbell', muscles: { target: ['lats', 'trapsMid'], secondary: ['biceps'] } })
+    const edited = await repo.updateExercise(ex.id, { muscles: { target: ['rhomboids'], secondary: ['rhomboids', 'rearDelt'] } })
+    expect(edited.muscles).toEqual({ target: ['rhomboids'], secondary: ['rearDelt'] })
+    expect((await repo.createExercise({ name: 'Mystery', subGroup: 'abs', movement: 'core' })).muscles).toEqual({ target: [], secondary: [] })
   })
 
   it('re-tags body part when the sub-group changes', async () => {
@@ -130,6 +151,16 @@ describe('sets', () => {
     await expect(repo.logSet({ exerciseId: BENCH, reps: 5, weight: NaN, unit: 'lb' })).rejects.toThrow(/Weight/)
     await expect(repo.logSet({ exerciseId: 'nope', reps: 5, weight: 5, unit: 'lb' })).rejects.toThrow(/not found/)
     expect(await db.sets.count()).toBe(0)
+  })
+
+  it('logs a set on an earlier date for importing history, but never in the future', async () => {
+    const past = Date.UTC(2025, 5, 1, 12)
+    const set = await repo.logSet({ exerciseId: BENCH, reps: 5, weight: 185, unit: 'lb', performedAt: past })
+    expect(set.performedAt).toBe(past)
+    expect(set.updatedAt).toBeGreaterThan(past)
+    await expect(repo.logSet({ exerciseId: BENCH, reps: 5, weight: 185, unit: 'lb', performedAt: Date.now() + 864e5 })).rejects.toThrow(/date/)
+    await expect(repo.logSet({ exerciseId: BENCH, reps: 5, weight: 185, unit: 'lb', performedAt: Date.UTC(1900, 0, 1) })).rejects.toThrow(/date/)
+    expect(await repo.setsForExercise(BENCH)).toHaveLength(1)
   })
 
   it('edits and deletes sets', async () => {

@@ -7,7 +7,7 @@ import { useUI } from './store/ui'
 
 /** End-to-end smoke tests of the main gym flow, in jsdom. */
 beforeEach(async () => {
-  useUI.setState({ areaFilter: null })
+  useUI.setState({ split: 'bodyPart', group: null })
   await db.delete()
   await db.open()
   window.location.hash = '#/'
@@ -204,7 +204,7 @@ describe('exercise kinds', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add exercise' }))
     const sheet = await screen.findByRole('dialog', { name: 'New exercise' })
     fireEvent.change(within(sheet).getByPlaceholderText(/Landmine/), { target: { value: 'L-Sit' } })
-    fireEvent.change(within(sheet).getByRole('combobox'), { target: { value: 'abs' } })
+    fireEvent.change(within(sheet).getByRole('combobox', { name: /Muscle group/ }), { target: { value: 'abs' } })
     fireEvent.click(within(sheet).getByRole('button', { name: /^Timed/ }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add exercise' }))
     const flyout = await screen.findByRole('dialog', { name: 'L-Sit' })
@@ -228,6 +228,123 @@ describe('area filter', () => {
     expect(await screen.findByRole('radio', { name: 'Arms' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('radio', { name: 'All' }))
     expect(await screen.findByRole('region', { name: 'Legs' })).toBeInTheDocument()
+  })
+})
+
+describe('muscles and equipment', () => {
+  it('shows the general group, equipment and the specific muscles in the details', async () => {
+    await go('#/exercises/seed%3Alat-pulldown')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Lat Pulldown' })
+    const muscles = await within(flyout).findByRole('region', { name: 'Muscles' })
+    expect(muscles).toHaveTextContent('Back · Cable · Pull')
+    expect(muscles).toHaveTextContent('Target: Latissimus dorsi (lats)')
+    expect(muscles).toHaveTextContent('Also works: Biceps brachii')
+  })
+
+  it('edits muscles with a searchable dropdown and removable chips that toggle target', async () => {
+    await go('#/exercises/seed%3Ahip-adductor')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Hip Adductor' })
+    fireEvent.click(await within(flyout).findByRole('button', { name: 'Edit exercise' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit exercise' })
+    const options = () => within(within(sheet).getByRole('listbox', { name: 'Muscles' })).getAllByRole('option')
+    const chips = () => within(within(sheet).getByRole('list', { name: 'Muscles worked' })).getAllByRole('listitem').map((li) => li.textContent)
+    expect(chips()).toEqual(['Adductors (inner thigh)Target'])
+
+    // Type to filter, then Enter adds the highlighted muscle as "also works" (there's already a target).
+    const box = within(sheet).getByRole('combobox', { name: 'Add a muscle' })
+    fireEvent.change(box, { target: { value: 'max' } })
+    expect(options().map((o) => o.textContent)).toEqual(['Gluteus maximus'])
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(chips()).toEqual(['Adductors (inner thigh)Target', 'Gluteus maximusAlso works'])
+    expect(box).toHaveValue('')
+
+    // Added muscles leave the list; Esc closes the list without closing the sheet.
+    fireEvent.change(box, { target: { value: 'glute' } })
+    expect(options().map((o) => o.textContent)).toEqual(['Gluteus medius'])
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(within(sheet).queryByRole('listbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Edit exercise' })).toBeInTheDocument()
+
+    // Toggle the target off, then the next muscle added becomes the target.
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Adductors \(inner thigh\): target/ }))
+    fireEvent.change(box, { target: { value: 'gluteus med' } })
+    fireEvent.click(options().find((o) => o.textContent === 'Gluteus medius')!)
+    expect(chips()).toEqual(['Gluteus mediusTarget', 'Gluteus maximusAlso works', 'Adductors (inner thigh)Also works'])
+
+    // Remove with ×, and Backspace in the empty field removes the last chip.
+    fireEvent.change(box, { target: { value: 'soleus' } })
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove Soleus (lower calf)' }))
+    fireEvent.change(box, { target: { value: 'calf' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.keyDown(box, { key: 'Backspace' })
+    expect(chips()).toHaveLength(3)
+
+    fireEvent.change(within(sheet).getByRole('combobox', { name: /Equipment/ }), { target: { value: 'cable' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await waitFor(async () =>
+      expect(await db.exercises.get('seed:hip-adductor')).toMatchObject({ equipment: 'cable', muscles: { target: ['gluteMed'], secondary: ['gluteMax', 'adductors'] } }),
+    )
+  })
+})
+
+describe('workout splits', () => {
+  it('filters by push/pull/legs, upper/lower and Arnold as well as body part', async () => {
+    await history()
+    await pastSet('seed:bench-press', 4, 135, 8)
+    render(<App />)
+    await screen.findByRole('region', { name: 'Arms' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'ppl' } })
+    expect(await screen.findByRole('region', { name: 'Push' })).toHaveTextContent('Tricep Pushdown')
+    expect(screen.getByRole('region', { name: 'Pull' })).toHaveTextContent('Barbell Curl')
+    // Rows name their general group when the heading doesn't.
+    expect(within(screen.getByRole('region', { name: 'Push' })).getByRole('link', { name: /Bench Press/ })).toHaveTextContent('Bench PressChest')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Push' }))
+    expect(await screen.findByRole('region', { name: 'Chest' })).toHaveTextContent('Bench Press')
+    expect(screen.getByRole('region', { name: 'Arms' })).toHaveTextContent('Tricep Pushdown')
+    expect(screen.queryByText('Barbell Curl')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Not tried yet' })).toHaveTextContent('Iso-Lateral Chest Press')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'upperLower' } })
+    expect(await screen.findByRole('region', { name: 'Upper' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Lower' })).toHaveTextContent('Back Squat')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'arnold' } })
+    expect(await screen.findByRole('region', { name: 'Chest & Back' })).toHaveTextContent('Bench Press')
+    expect(screen.getByRole('region', { name: 'Shoulders & Arms' })).toHaveTextContent('Barbell Curl')
+  })
+
+  it('carries a saved body-area filter over to the Body part split', async () => {
+    localStorage.setItem('ui', JSON.stringify({ state: { areaFilter: 'arms', theme: 'dark' }, version: 0 }))
+    await useUI.persist.rehydrate()
+    expect(useUI.getState()).toMatchObject({ split: 'bodyPart', group: 'arms' })
+    localStorage.removeItem('ui')
+  })
+})
+
+describe('past dates', () => {
+  it('logs a set on an earlier date into history, keeping today and the date control separate', async () => {
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    await within(flyout).findByRole('button', { name: 'Log set' })
+    fireEvent.change(within(flyout).getByLabelText('Date'), { target: { value: '2025-06-01' } })
+    fireEvent.change(within(flyout).getByLabelText('lb'), { target: { value: '185' } })
+    fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '5' } })
+    fireEvent.click(within(flyout).getByRole('button', { name: /^Log set for / }))
+
+    const button = await within(flyout).findByRole('button', { name: 'Edit 185 lb × 5 on Sun, Jun 1, 2025' })
+    expect(button).toBeInTheDocument()
+    const [set] = await repo.setsForExercise('seed:bench-press')
+    expect(new Date(set.performedAt).toDateString()).toBe(new Date(2025, 5, 1).toDateString())
+    expect(within(flyout).queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(flyout).getByRole('button', { name: 'Back to today' }))
+    expect(within(flyout).getByRole('button', { name: 'Log set' })).toBeInTheDocument()
   })
 })
 

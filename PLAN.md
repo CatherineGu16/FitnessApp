@@ -165,3 +165,15 @@ Best, records, PRs and the chart rank by weight: heaviest set wins, more reps br
 
 Free bodyweight: weakest + 1 rep. Timed: longest + 5s. It's computed from the most recent day before today, so it holds for the whole day and recalculates the next. The first set of the day prefills from it; later sets copy the previous set.
 
+
+## Exercise library, muscles, splits, past dates (2026-12-02)
+
+**Library (~70 → ~160).** Typical LA Fitness equipment — Life Fitness pin-stack machines, Hammer Strength plate-loaded (Iso-Lateral) machines, cable/functional trainer, Smith machine — plus common free-weight, kettlebell and bodyweight exercises. Machine names match the placards; where a placard name collides with an existing free-weight exercise the machine gets a suffix (e.g. "Lateral Raise Machine"). Combination machines are split into one exercise per movement (Hip Abductor / Hip Adductor, Pectoral Fly / Rear Deltoid, Biceps Curl / Triceps Extension, Abdominal Crunch / Back Extension). Exercises done with or without weight (Lunge, Step-Up, Split Squat, Bulgarian Split Squat) are bodyweight with optional added weight. Existing built-in ids never change, so logged history stays attached even where a name is clarified (Chest Fly → Dumbbell Fly, Machine Chest Press → Chest Press, Back Extension → 45° Back Extension, Hip Abduction → Hip Abductor). Cardio machines are out of scope.
+
+**Muscles.** Each exercise keeps its general group (`subGroup`, e.g. Back) and gains `muscles: { target, secondary }` from a list of ~30 anatomical muscles with common names (e.g. Lat Pulldown → target Latissimus dorsi; also Biceps brachii, Teres major, Rhomboids, Posterior deltoid), and `equipment`. New general group: Adductors (inner thigh) under Legs. The detail flyout shows group, equipment, target and also-works muscles; the editor edits all of them. Search matches muscle names ("lats", "rear delt").
+
+**Splits.** The home filter has a split selector — Body part · Push/Pull/Legs · Upper/Lower · Arnold (Chest+Back / Shoulders+Arms / Legs) — with chips for its groups (each also has Abs and Other/Full body). "All" shows one section per group; a chip shows that group in body-area sections plus its untried exercises. Push/Pull/Legs uses each exercise's movement tag; the others use its general group.
+
+**Past dates.** The logger has a date control (default today) to log sets on an earlier date when importing history. Backdated sets go straight into history and don't trigger PR toasts. A logged set's date isn't editable (that would move it between monthly sync files); delete and re-log instead.
+
+**Upgrade (Dexie v5).** Untouched built-ins are replaced with the new definitions; edited built-ins keep the user's edits and only gain missing muscles/equipment; new built-ins are added. Records synced from older versions get muscles/equipment filled from the built-in list by id.

@@ -166,4 +166,14 @@ describe('search', () => {
     expect(searchExercises(idx, 'pulup')[0].name).toBe('Pull-Up')
     expect(searchExercises(idx, '  ')).toEqual([])
   })
+
+  it('finds exercises by the muscles they work, after name matches', () => {
+    const names = (q: string) => searchExercises(idx, q).map((e) => e.name)
+    expect(names('lats').slice(0, 8)).toContain('Lat Pulldown')
+    expect(names('rear delt')).toContain('Rear Deltoid')
+    expect(names('glute med').slice(0, 5)).toContain('Hip Abductor')
+    expect(names('inner thigh')[0]).toBe('Hip Adductor')
+    // A name match still beats a muscle match.
+    expect(names('bench')[0]).toBe('Bench Press')
+  })
 })

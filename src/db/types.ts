@@ -10,10 +10,53 @@ export type SubGroup =
   | 'quads'
   | 'hamstrings'
   | 'glutes'
+  | 'adductors'
   | 'calves'
   | 'abs'
   | 'fullBody'
   | 'cardio'
+
+/** Specific muscles (anatomical), listed per exercise as target or also-works. Labels live in taxonomy. */
+export type Muscle =
+  | 'pecUpper'
+  | 'pecs'
+  | 'serratus'
+  | 'lats'
+  | 'trapsUpper'
+  | 'trapsMid'
+  | 'rhomboids'
+  | 'teresMajor'
+  | 'erectors'
+  | 'frontDelt'
+  | 'sideDelt'
+  | 'rearDelt'
+  | 'rotatorCuff'
+  | 'biceps'
+  | 'brachialis'
+  | 'brachioradialis'
+  | 'triceps'
+  | 'forearmFlexors'
+  | 'forearmExtensors'
+  | 'abs'
+  | 'obliques'
+  | 'transverseAbs'
+  | 'hipFlexors'
+  | 'quads'
+  | 'hamstrings'
+  | 'gluteMax'
+  | 'gluteMed'
+  | 'adductors'
+  | 'gastrocnemius'
+  | 'soleus'
+
+export interface MuscleMap {
+  /** The main muscle(s) the exercise works. */
+  target: Muscle[]
+  /** Supporting muscles ("also works"). Never repeats a target. */
+  secondary: Muscle[]
+}
+
+export type Equipment = 'barbell' | 'dumbbell' | 'kettlebell' | 'machine' | 'plateLoaded' | 'cable' | 'smith' | 'bodyweight' | 'other'
 
 /** Home-screen training areas; Legs merges the lower-body sub-groups. */
 export type AreaKey = 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'abs' | 'full'
@@ -43,6 +86,8 @@ export interface Exercise extends SyncFields {
   subGroup: SubGroup
   movement: Movement
   kind: ExerciseKind
+  muscles: MuscleMap
+  equipment: Equipment
   isFavorite: boolean
   sortIndex: number
   isCustom: boolean

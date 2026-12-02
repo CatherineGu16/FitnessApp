@@ -117,13 +117,13 @@ describe('syncOnce', () => {
     expect(remote.files.has('data/sessions.json')).toBe(true)
   })
 
-  it('fills in kind for exercises synced from an older version', async () => {
+  it('fills in kind, muscles and equipment for exercises synced from an older version', async () => {
     const remote = new FakeRemote()
-    const { kind: _kind, ...pushUp } = (await db.exercises.get('seed:push-up'))!
+    const { kind: _kind, muscles: _muscles, equipment: _equipment, ...pushUp } = (await db.exercises.get('seed:push-up'))!
     remote.write('data/exercises.json', [{ ...pushUp, isBodyweight: true, isFavorite: true, updatedAt: 99 }])
     await syncOnce(remote, cfg0)
     const local = await db.exercises.get('seed:push-up')
-    expect(local).toMatchObject({ kind: 'bodyweight', isFavorite: true })
+    expect(local).toMatchObject({ kind: 'bodyweight', isFavorite: true, equipment: 'bodyweight', muscles: { target: ['pecs'] } })
     expect(local).not.toHaveProperty('isBodyweight')
   })
 

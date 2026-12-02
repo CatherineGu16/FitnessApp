@@ -133,3 +133,11 @@
     animation: none;
   }
 }
+
+/* Sideways-scrolling rows (filter chips) scroll by swipe or trackpad without a visible bar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

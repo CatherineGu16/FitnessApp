@@ -8,7 +8,7 @@ import { SetInputs } from '../components/SetInputs'
 import { Empty, PageHeader, Segmented } from '../components/ui'
 import { db } from '../db/db'
 import { logSet, toggleFavorite } from '../db/repo'
-import { MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
+import { EQUIPMENT_LABELS, MOVEMENTS, MUSCLE_LABELS, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { ExerciseKind, SetEntry } from '../db/types'
 import { nextSetDefaults, summarize, useExercise, useSettings, useToday } from '../hooks/data'
 import { useCloseExercise } from '../hooks/navigation'
@@ -56,6 +56,8 @@ export function ExerciseDetail() {
   const [editingExercise, setEditingExercise] = useState(false)
   const [saving, setSaving] = useState(false)
   const [metric, setMetric] = useState<Metric>('topWeight')
+  // Day the next set is logged for ("YYYY-MM-DD"); null = today. For importing sets done elsewhere.
+  const [logDay, setLogDay] = useState<string | null>(null)
 
   // Prefill by copying your last set (today, else your last workout).
   const prefillKey = `${id}|${unit}|${summary ? 'ready' : 'loading'}`
@@ -104,13 +106,17 @@ export function ExerciseDetail() {
             : 'Same weight'
   const todayRaw = rawSets.filter((s) => dayKey(s.performedAt) === today).sort((a, b) => a.performedAt - b.performedAt)
 
+  const backdating = logDay !== null && logDay !== today
   const onLog = async () => {
     setSaving(true)
     const previous = summary.all
-    const set = await attempt(() => logSet({ exerciseId: ex.id, reps, weight, unit }))
+    const performedAt = backdating ? onDay(logDay, Date.now()) : undefined
+    const set = await attempt(() => logSet({ exerciseId: ex.id, reps, weight, unit, performedAt }))
     setSaving(false)
     if (!set) return
     navigator.vibrate?.(25)
+    // An imported set isn't a new PR "today"; it just lands in history.
+    if (backdating) return toast(`Logged for ${formatDate(set.performedAt)}`)
     const prs = detectPRs(norm(set, unit), previous, kind)
     if (prs.length) {
       navigator.vibrate?.([30, 60, 30])
@@ -146,10 +152,24 @@ export function ExerciseDetail() {
           </>
         }
       />
-      <p className="-mt-2 mb-3 text-sm text-muted">
-        {SUB_GROUP_LABELS[ex.subGroup]} · {MOVEMENTS.find((m) => m.key === ex.movement)?.label}
-        {KIND_LABELS[kind] && ` · ${KIND_LABELS[kind]}`}
-      </p>
+      <section aria-label="Muscles" className="-mt-2 mb-3 space-y-0.5 text-sm">
+        <p className="text-muted">
+          {SUB_GROUP_LABELS[ex.subGroup]} · {EQUIPMENT_LABELS[ex.equipment]} · {MOVEMENTS.find((m) => m.key === ex.movement)?.label}
+          {KIND_LABELS[kind] && ` · ${KIND_LABELS[kind]}`}
+        </p>
+        {ex.muscles.target.length > 0 && (
+          <p>
+            <span className="text-muted">Target: </span>
+            <span className="font-semibold">{ex.muscles.target.map((m) => MUSCLE_LABELS[m]).join(' · ')}</span>
+          </p>
+        )}
+        {ex.muscles.secondary.length > 0 && (
+          <p>
+            <span className="text-muted">Also works: </span>
+            {ex.muscles.secondary.map((m) => MUSCLE_LABELS[m]).join(' · ')}
+          </p>
+        )}
+      </section>
 
       {/* The at-a-glance card: what to do today. */}
       <section className="card mb-3 grid grid-cols-3 divide-x divide-line text-center">
@@ -160,8 +180,26 @@ export function ExerciseDetail() {
 
       <section className="card mb-3 p-3">
         <SetInputs kind={kind} unit={unit} step={step} weight={weight} reps={reps} onWeight={setWeight} onReps={setReps} />
-        <button className="btn-primary mt-3 min-h-14 w-full text-lg" disabled={saving} onClick={onLog}>
-          Log set
+        <div className="mt-3 flex min-h-10 items-center justify-between gap-2 text-sm">
+          <label className="flex items-center gap-2 text-muted">
+            Date
+            <input
+              type="date"
+              aria-label="Date"
+              className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-fg hover:bg-line"
+              value={logDay ?? today}
+              max={today}
+              onChange={(e) => setLogDay(e.target.value || null)}
+            />
+          </label>
+          {backdating && (
+            <button className="font-semibold text-accent hover:underline" onClick={() => setLogDay(null)}>
+              Back to today
+            </button>
+          )}
+        </div>
+        <button className="btn-primary mt-2 min-h-14 w-full text-lg" disabled={saving} onClick={onLog}>
+          {backdating ? `Log set for ${formatDate(onDay(logDay, Date.now()))}` : 'Log set'}
         </button>
       </section>
 
@@ -256,6 +294,14 @@ export function ExerciseDetail() {
       <EditExerciseSheet open={editingExercise} exercise={ex} onClose={() => setEditingExercise(false)} />
     </div>
   )
+}
+
+/** A time on calendar day `day` ("YYYY-MM-DD"), at `now`'s time of day so sets logged in a row stay in order. */
+function onDay(day: string, now: number): number {
+  const [y, m, d] = day.split('-').map(Number)
+  const t = new Date(now)
+  t.setFullYear(y, m - 1, d)
+  return t.getTime()
 }
 
 function groupByDay(sets: SetEntry[]) {

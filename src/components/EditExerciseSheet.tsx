@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { createExercise, deleteExercise, updateExercise } from '../db/repo'
-import { BODY_PARTS, MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
-import type { Exercise, ExerciseKind, Movement, SubGroup } from '../db/types'
+import { BODY_PARTS, EQUIPMENT, MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
+import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SubGroup } from '../db/types'
 import { OPENED_FROM_LIST } from '../hooks/navigation'
 import { attempt, toast } from '../store/ui'
+import { MusclePicker } from './MusclePicker'
 import { Sheet } from './ui'
 
 const KINDS: { key: ExerciseKind; label: string; hint: string }[] = [
@@ -41,6 +42,8 @@ function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defa
   const [subGroup, setSubGroup] = useState<SubGroup>(exercise?.subGroup ?? defaultSubGroup ?? 'chest')
   const [movement, setMovement] = useState<Movement>(exercise?.movement ?? 'push')
   const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'weight')
+  const [equipment, setEquipment] = useState<Equipment>(exercise?.equipment ?? 'other')
+  const [muscles, setMuscles] = useState<MuscleMap>(exercise?.muscles ?? { target: [], secondary: [] })
 
   const save = async () => {
     const data = {
@@ -48,6 +51,8 @@ function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defa
       subGroup,
       movement,
       kind,
+      equipment,
+      muscles,
       aliases: aliases
         .split(',')
         .map((a) => a.trim())
@@ -75,7 +80,7 @@ function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defa
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Landmine Press" />
       </label>
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-muted">Body part</span>
+        <span className="mb-1 block text-sm font-medium text-muted">Muscle group</span>
         <select className="input" value={subGroup} onChange={(e) => setSubGroup(e.target.value as SubGroup)}>
           {BODY_PARTS.map((bp) => (
             <optgroup key={bp.key} label={bp.label}>
@@ -120,6 +125,20 @@ function Form({ exercise, defaultSubGroup, onDone }: { exercise?: Exercise; defa
             </button>
           ))}
         </div>
+      </div>
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-muted">Equipment</span>
+        <select className="input" value={equipment} onChange={(e) => setEquipment(e.target.value as Equipment)}>
+          {EQUIPMENT.map((eq) => (
+            <option key={eq.key} value={eq.key}>
+              {eq.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div>
+        <span className="mb-1 block text-sm font-medium text-muted">Muscles worked</span>
+        <MusclePicker value={muscles} onChange={setMuscles} />
       </div>
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-muted">Other names (for search, comma separated)</span>

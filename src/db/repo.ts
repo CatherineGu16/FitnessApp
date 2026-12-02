@@ -7,8 +7,8 @@
  */
 import { newId } from '../lib/id'
 import { db, DEFAULT_SETTINGS } from './db'
-import { SUB_GROUP_TO_BODY_PART } from './taxonomy'
-import type { Exercise, ExerciseKind, Movement, SetEntry, Settings, SubGroup, SyncedTable, Unit } from './types'
+import { MUSCLE_LABELS, SUB_GROUP_TO_BODY_PART } from './taxonomy'
+import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SetEntry, Settings, SubGroup, SyncedTable, Unit } from './types'
 
 // Strictly increasing timestamps, so two writes in the same millisecond still order correctly
 // (set order within a day, and last-write-wins during sync).
@@ -43,6 +43,13 @@ function validateSetValues(reps: number, weight: number) {
 
 // ---------- Exercises ----------
 
+/** Known muscles only, no repeats, and nothing listed as both target and also-works. */
+export function cleanMuscles(m: MuscleMap): MuscleMap {
+  const valid = (list: string[]) => [...new Set(list)].filter((k) => k in MUSCLE_LABELS) as MuscleMap['target']
+  const target = valid(m.target)
+  return { target, secondary: valid(m.secondary).filter((k) => !target.includes(k)) }
+}
+
 export function listExercises(): Promise<Exercise[]> {
   return db.exercises.filter((e) => !e.deleted).toArray()
 }
@@ -52,6 +59,8 @@ export interface NewExercise {
   subGroup: SubGroup
   movement: Movement
   kind?: ExerciseKind
+  muscles?: MuscleMap
+  equipment?: Equipment
   aliases?: string[]
 }
 
@@ -68,6 +77,8 @@ export async function createExercise(input: NewExercise): Promise<Exercise> {
       subGroup: input.subGroup,
       movement: input.movement,
       kind: input.kind ?? 'weight',
+      muscles: cleanMuscles(input.muscles ?? { target: [], secondary: [] }),
+      equipment: input.equipment ?? 'other',
       isFavorite: false,
       sortIndex: all.reduce((m, e) => Math.max(m, e.sortIndex), -1) + 1,
       isCustom: true,
@@ -80,7 +91,7 @@ export async function createExercise(input: NewExercise): Promise<Exercise> {
   })
 }
 
-export type ExercisePatch = Partial<Pick<Exercise, 'name' | 'aliases' | 'subGroup' | 'movement' | 'kind' | 'isFavorite'>>
+export type ExercisePatch = Partial<Pick<Exercise, 'name' | 'aliases' | 'subGroup' | 'movement' | 'kind' | 'muscles' | 'equipment' | 'isFavorite'>>
 
 export function updateExercise(id: string, patch: ExercisePatch): Promise<Exercise> {
   return db.transaction('rw', db.exercises, db.outbox, async () => {
@@ -91,6 +102,7 @@ export function updateExercise(id: string, patch: ExercisePatch): Promise<Exerci
       if (!next.name) throw new Error('Exercise name is required')
     }
     if (patch.subGroup) next.bodyPart = SUB_GROUP_TO_BODY_PART[patch.subGroup]
+    if (patch.muscles) next.muscles = cleanMuscles(patch.muscles)
     await db.exercises.put(next)
     await enqueue('exercises', id)
     return next
@@ -147,17 +159,27 @@ export interface NewSet {
   reps: number
   weight: number
   unit: Unit
+  /** When the set was done; defaults to now. */
+  performedAt?: number
 }
 
+/** Earliest date a set can be logged for, to catch typos when importing history. */
+export const EARLIEST_SET = Date.UTC(1990, 0, 1)
+
+/** Log a set now, or at `performedAt` when importing a set done on an earlier date. */
 export async function logSet(input: NewSet): Promise<SetEntry> {
   validateSetValues(input.reps, input.weight)
+  const at = input.performedAt
+  if (at !== undefined && (!Number.isFinite(at) || at < EARLIEST_SET || at > Date.now() + 60_000)) {
+    throw new Error('Pick a date between 1990 and today')
+  }
   return db.transaction('rw', [db.exercises, db.sets, db.outbox], async () => {
     await mustGet(db.exercises.get(input.exerciseId), 'Exercise', input.exerciseId)
     const t = now()
     const set: SetEntry = {
       id: newId(),
       exerciseId: input.exerciseId,
-      performedAt: t,
+      performedAt: at ?? t,
       reps: input.reps,
       weight: input.weight,
       unit: input.unit,

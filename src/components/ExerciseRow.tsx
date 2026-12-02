@@ -6,17 +6,20 @@ import { formatDaysAgo, formatSet } from '../lib/format'
 
 /**
  * One row in the exercise list, built for a glance between sets:
- *   Bench Press
+ *   Bench Press  Chest
  *   Last 135 lb × 8 · 3d ago   Best 140 lb × 8   ▶ 135 × 9
  */
 export function ExerciseRow({
   ex,
   summary,
   unit,
+  group,
 }: {
   ex: Exercise
   summary?: ExerciseSummary
   unit: Unit
+  /** General muscle group to show next to the name (omitted when the section heading already says it). */
+  group?: string
 }) {
   const bw = ex.kind
   const doneNow = summary?.current.length ?? 0
@@ -25,6 +28,7 @@ export function ExerciseRow({
       <Link to={`/exercises/${encodeURIComponent(ex.id)}`} state={OPENED_FROM_LIST} className="flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pr-3 pl-3 transition-colors hover:bg-surface-2">
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold">{ex.name}</span>
+          {group && <span className="shrink-0 text-xs text-muted">{group}</span>}
           {doneNow > 0 && (
             <span className="shrink-0 rounded-full bg-accent/15 px-2 text-xs font-semibold text-accent">
               {doneNow} {doneNow === 1 ? 'set' : 'sets'} today

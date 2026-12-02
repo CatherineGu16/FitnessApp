@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { AreaKey } from '../db/types'
+import type { SplitKey } from '../db/taxonomy'
 
 export type Theme = 'dark' | 'light'
 
@@ -8,11 +8,13 @@ interface UIState {
   /** Device-local view preferences (not synced). */
   collapsed: Record<string, boolean>
   theme: Theme
-  /** Home list filter: one body area, or null for all. */
-  areaFilter: AreaKey | null
+  /** Home list view: which workout split, and one of its groups (null = all). */
+  split: SplitKey
+  group: string | null
   toggleCollapsed: (key: string) => void
   setTheme: (t: Theme) => void
-  setAreaFilter: (a: AreaKey | null) => void
+  setSplit: (split: SplitKey) => void
+  setGroup: (group: string | null) => void
 }
 
 export const useUI = create<UIState>()(
@@ -20,12 +22,27 @@ export const useUI = create<UIState>()(
     (set) => ({
       collapsed: {},
       theme: 'dark',
-      areaFilter: null,
+      split: 'bodyPart',
+      group: null,
       toggleCollapsed: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
       setTheme: (theme) => set({ theme }),
-      setAreaFilter: (areaFilter) => set({ areaFilter }),
+      // Groups differ per split, so switching split shows all of it.
+      setSplit: (split) => set({ split, group: null }),
+      setGroup: (group) => set({ group }),
     }),
-    { name: 'ui' },
+    {
+      name: 'ui',
+      version: 1,
+      // v0 stored a body-area filter (`areaFilter`); it becomes that group of the Body part split.
+      migrate: (old, version) => {
+        const s = (old ?? {}) as Record<string, unknown>
+        if (version < 1) {
+          const { areaFilter, ...rest } = s
+          return { ...rest, split: 'bodyPart', group: typeof areaFilter === 'string' ? areaFilter : null }
+        }
+        return s
+      },
+    },
   ),
 )
 
