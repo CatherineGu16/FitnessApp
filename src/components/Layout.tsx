@@ -1,11 +1,14 @@
 import { Outlet } from 'react-router'
 import { Toasts } from './ui'
 
-/** App shell: a single scrolling page (no tab bar). Settings is reached from the gear in the home header. */
+/**
+ * App shell: one screen at a time (no tab bar). The shell itself doesn't scroll; each screen decides
+ * what scrolls (on home, only the exercise list). Settings is reached from the gear in the home header.
+ */
 export function Layout() {
   return (
     <div className="flex h-full flex-col">
-      <main className="pb-safe min-h-0 flex-1 overflow-y-auto">
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-none">
         <Outlet />
       </main>
       <Toasts />

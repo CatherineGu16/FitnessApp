@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { usePendingCount } from '../hooks/data'
 import { formatRelative } from '../lib/format'
@@ -101,8 +102,53 @@ export function Stepper({
   )
 }
 
-/** Bottom sheet on phones, centred dialog on desktop. */
+/**
+ * The part of the screen you can actually see: on iPhone the keyboard shrinks it and can scroll it,
+ * which would otherwise push a fixed sheet's header up under the status bar. Overlays size and place
+ * themselves to it. Falls back to the full window where `visualViewport` isn't available.
+ */
+function useVisibleArea(): CSSProperties {
+  const [box, setBox] = useState<CSSProperties>(() => readVisibleArea())
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const update = () => setBox(readVisibleArea())
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [])
+  return box
+}
+
+function readVisibleArea(): CSSProperties {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null
+  return vv ? { top: vv.offsetTop, height: vv.height } : { top: 0, bottom: 0 }
+}
+
+/** Where a sheet's or flyout's pinned footer renders (see PinnedFooter). */
+const FooterSlot = createContext<HTMLElement | null>(null)
+
+/**
+ * Keeps its content (Save, Log set…) pinned to the bottom of the surrounding Sheet or Flyout while
+ * the rest scrolls. Outside one it just renders in place.
+ */
+export function PinnedFooter({ children }: { children: ReactNode }) {
+  const slot = useContext(FooterSlot)
+  return slot ? createPortal(children, slot) : <>{children}</>
+}
+
+/** The bottom bar a PinnedFooter renders into; hidden while empty. Clears the iPhone home bar. */
+function FooterBar({ slotRef, className = '' }: { slotRef: (el: HTMLDivElement | null) => void; className?: string }) {
+  return <div ref={slotRef} data-footer className={`shrink-0 border-t border-line px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] empty:hidden ${className}`} />
+}
+
+/** Bottom sheet on phones, centred dialog on desktop. Never reaches under the status bar; a pinned footer stays visible. */
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const area = useVisibleArea()
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!open) return
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -111,21 +157,28 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   }, [open, onClose])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 lg:items-center" onClick={onClose}>
+    <div
+      className="fixed inset-x-0 z-50 flex items-end justify-center bg-black/60 pt-[max(0.5rem,env(safe-area-inset-top))] lg:items-center lg:p-6"
+      style={area}
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="pb-safe max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface lg:max-w-lg lg:rounded-3xl"
+        className="flex max-h-full w-full flex-col overflow-hidden rounded-t-3xl border border-line bg-surface lg:max-w-lg lg:rounded-3xl [&:has(>[data-footer]:empty)]:pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-4 py-2">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
           <h2 className="text-lg font-bold">{title}</h2>
           <button aria-label="Close" className="tap grid place-items-center rounded-full hover:bg-surface-2" onClick={onClose}>
             <XIcon />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          <FooterSlot.Provider value={slot}>{children}</FooterSlot.Provider>
+        </div>
+        <FooterBar slotRef={setSlot} className="bg-surface" />
       </div>
     </div>
   )
@@ -133,21 +186,26 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 
 /** Panel that slides in from the right over the page: full screen on phones, a drawer on wider screens. */
 export function Flyout({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const area = useVisibleArea()
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60" onClick={onClose}>
+    <div className="fixed inset-x-0 z-50 flex justify-end bg-black/60" style={area} onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="flyout-in pb-safe h-full w-full overflow-y-auto border-line bg-bg px-4 sm:max-w-lg sm:border-l"
+        className="flyout-in flex h-full w-full flex-col border-line bg-bg sm:max-w-lg sm:border-l [&:has(>[data-footer]:empty)]:pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+          <FooterSlot.Provider value={slot}>{children}</FooterSlot.Provider>
+        </div>
+        <FooterBar slotRef={setSlot} className="bg-bg" />
       </div>
     </div>
   )

@@ -7,7 +7,7 @@ import { OPENED_FROM_LIST } from '../hooks/navigation'
 import { attempt, toast } from '../store/ui'
 import { MergeExercise } from './MergeExercise'
 import { MusclePicker } from './MusclePicker'
-import { Sheet } from './ui'
+import { PinnedFooter, Sheet } from './ui'
 
 const KINDS: { key: ExerciseKind; label: string; hint: string }[] = [
   { key: 'weight', label: 'Weighted', hint: 'Weight × reps' },
@@ -192,16 +192,18 @@ function Form({
           </button>
         </div>
       )}
-      <div className="flex gap-2 pt-2">
-        {exercise && (
-          <button className="btn-ghost text-danger" onClick={remove}>
-            Delete
+      <PinnedFooter>
+        <div className="flex gap-2">
+          {exercise && (
+            <button className="btn-ghost text-danger" onClick={remove}>
+              Delete
+            </button>
+          )}
+          <button className="btn-primary flex-1" onClick={save}>
+            {exercise ? 'Save' : 'Add exercise'}
           </button>
-        )}
-        <button className="btn-primary flex-1" onClick={save}>
-          {exercise ? 'Save' : 'Add exercise'}
-        </button>
-      </div>
+        </div>
+      </PinnedFooter>
     </div>
   )
 }

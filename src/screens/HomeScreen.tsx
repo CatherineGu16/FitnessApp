@@ -62,7 +62,8 @@ export function HomeScreen() {
   const chips = [{ key: null as string | null, label: 'All' }, ...split.groups.map((g) => ({ key: g.key as string | null, label: g.label }))]
 
   return (
-    <div className="px-4 lg:mx-auto lg:max-w-2xl">
+    // The header (title, search, chips) stays put; only the exercise list below it scrolls.
+    <div className="flex h-full flex-col px-4 lg:mx-auto lg:max-w-2xl">
       <PageHeader
         title="Exercises"
         right={
@@ -78,7 +79,7 @@ export function HomeScreen() {
         }
       >
         <ExercisePicker exercises={exercises} onPick={open} />
-        <div className="no-scrollbar -mx-4 mt-2 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+        <div className="no-scrollbar -mx-4 mt-2 flex items-center gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1">
           <label className="relative shrink-0">
             <select
               aria-label="Split"
@@ -112,31 +113,35 @@ export function HomeScreen() {
         </div>
       </PageHeader>
 
-      {pinned.length > 0 && (
-        <section aria-label="Pinned" className="mb-4">
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-gold">Pinned</h2>
-          <div className="card overflow-hidden">{rows(pinned)}</div>
-        </section>
-      )}
+      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {pinned.length > 0 && (
+          <section aria-label="Pinned" className="mb-4">
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-gold">Pinned</h2>
+            <div className="card overflow-hidden">{rows(pinned)}</div>
+          </section>
+        )}
 
-      {view.sections.map((s) => (
-        <section key={s.key} aria-label={s.label} className="mb-4">
-          <h2 className="mb-2 flex items-baseline justify-between text-xs font-bold uppercase tracking-wider text-muted">
-            <span>{s.label}</span>
-            <span className="font-normal normal-case tracking-normal">{formatDaysAgo(s.lastAt)}</span>
-          </h2>
-          <div className="card overflow-hidden">{rows(s.exercises, s.label)}</div>
-        </section>
-      ))}
+        {view.sections.map((s) => (
+          <section key={s.key} aria-label={s.label} className="mb-4">
+            <h2 className="mb-2 flex items-baseline justify-between text-xs font-bold uppercase tracking-wider text-muted">
+              <span>{s.label}</span>
+              <span className="font-normal normal-case tracking-normal">{formatDaysAgo(s.lastAt)}</span>
+            </h2>
+            <div className="card overflow-hidden">{rows(s.exercises, s.label)}</div>
+          </section>
+        ))}
 
-      {view.untried.length > 0 && (
-        <section aria-label="Not tried yet" className="mb-4">
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Not tried yet</h2>
-          <div className="card overflow-hidden">{rows(view.untried)}</div>
-        </section>
-      )}
+        {view.untried.length > 0 && (
+          <section aria-label="Not tried yet" className="mb-4">
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Not tried yet</h2>
+            {/* Under a body-part chip the group is already chosen, so rows don't repeat it. */}
+              <div className="card overflow-hidden">{rows(view.untried, split.key === 'bodyPart' ? group?.label : undefined)}</div>
+          </section>
+        )}
 
-      {!group && view.sections.length === 0 && <Empty title="No workouts yet">Search above for any exercise and log your first set.</Empty>}
+        {!group && view.sections.length === 0 && <Empty title="No workouts yet">Search above for any exercise and log your first set.</Empty>}
+
+      </div>
 
       <EditExerciseSheet open={adding} onClose={() => setAdding(false)} defaultSubGroup={defaultSubGroup} />
       {id && (

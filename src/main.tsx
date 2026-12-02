@@ -8,6 +8,9 @@ import { initSync } from './sync/engine'
 void requestPersistentStorage()
 void initSync()
 
+// iOS Safari ignores `user-scalable=no` for pinch zoom; its own gesture events still let us cancel it.
+document.addEventListener('gesturestart', (e) => e.preventDefault())
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

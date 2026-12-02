@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { SetInputs } from '../../components/SetInputs'
+import { PinnedFooter } from '../../components/ui'
 import { logSet } from '../../db/repo'
 import type { Exercise, Settings } from '../../db/types'
 import { nextSetDefaults, type ExerciseSummary } from '../../hooks/data'
@@ -67,9 +68,12 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
           </button>
         )}
       </div>
-      <button className="btn-primary mt-2 min-h-14 w-full text-lg" disabled={saving} onClick={onLog}>
-        {backdating ? `Log set for ${formatDate(onDay(logDay, 0))}` : 'Log set'}
-      </button>
+      {/* Pinned to the bottom of the panel, so it's always in reach while you scroll. */}
+      <PinnedFooter>
+        <button className="btn-primary min-h-14 w-full text-lg" disabled={saving} onClick={onLog}>
+          {backdating ? `Log set for ${formatDate(onDay(logDay, 0))}` : 'Log set'}
+        </button>
+      </PinnedFooter>
     </section>
   )
 }

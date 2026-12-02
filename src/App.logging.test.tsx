@@ -45,6 +45,20 @@ describe('exercise detail', () => {
   })
 })
 
+describe('pinned actions', () => {
+  it('keeps Log set, and Save when editing, pinned at the bottom', async () => {
+    await pastSet('seed:bench-press', 2, 135, 8)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    expect((await within(flyout).findByRole('button', { name: 'Log set' })).closest('[data-footer]')).not.toBeNull()
+    fireEvent.click(within(flyout).getByRole('button', { name: 'Edit exercise' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit exercise' })
+    expect(within(sheet).getByRole('button', { name: 'Save' }).closest('[data-footer]')).not.toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Delete' }).closest('[data-footer]')).not.toBeNull()
+  })
+})
+
 describe('suggestions', () => {
   it('prefills the first set of the day from the suggestion, and the suggestion holds for the rest of the day', async () => {
     // Last workout: every set reached 12 at 135 → today's suggestion is 140 × 8.

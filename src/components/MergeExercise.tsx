@@ -8,6 +8,7 @@ import { useExercises } from '../hooks/data'
 import { buildIndex, searchExercises } from '../lib/search'
 import { attempt } from '../store/ui'
 import { SearchIcon } from './Icons'
+import { PinnedFooter } from './ui'
 
 const KIND_NAMES: Record<ExerciseKind, string> = { weight: 'weighted', bodyweight: 'bodyweight', assisted: 'assisted', time: 'timed' }
 
@@ -58,23 +59,25 @@ export function MergeExercise({ exercise, onCancel, onMerged }: { exercise: Exer
             {warning}
           </p>
         )}
-        <div className="flex gap-2">
-          <button className="btn-ghost" onClick={() => setPicked(null)}>
-            Back
-          </button>
-          <button
-            className="btn-primary flex-1"
-            disabled={busy || blocked || setCount === undefined}
-            onClick={async () => {
-              setBusy(true)
-              const res = await attempt(() => mergeExercise(exercise.id, picked.id))
-              setBusy(false)
-              if (res) onMerged(res.into, res.moved)
-            }}
-          >
-            {busy ? 'Merging…' : `Merge into ${picked.name}`}
-          </button>
-        </div>
+        <PinnedFooter>
+          <div className="flex gap-2">
+            <button className="btn-ghost" onClick={() => setPicked(null)}>
+              Back
+            </button>
+            <button
+              className="btn-primary flex-1"
+              disabled={busy || blocked || setCount === undefined}
+              onClick={async () => {
+                setBusy(true)
+                const res = await attempt(() => mergeExercise(exercise.id, picked.id))
+                setBusy(false)
+                if (res) onMerged(res.into, res.moved)
+              }}
+            >
+              {busy ? 'Merging…' : `Merge into ${picked.name}`}
+            </button>
+          </div>
+        </PinnedFooter>
       </div>
     )
   }
@@ -112,9 +115,11 @@ export function MergeExercise({ exercise, onCancel, onMerged }: { exercise: Exer
           ))}
         </ul>
       )}
-      <button className="btn-ghost w-full" onClick={onCancel}>
-        Cancel
-      </button>
+      <PinnedFooter>
+        <button className="btn-ghost w-full" onClick={onCancel}>
+          Cancel
+        </button>
+      </PinnedFooter>
     </div>
   )
 }

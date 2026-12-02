@@ -24,7 +24,7 @@ export function SettingsScreen() {
   }, [hash])
 
   return (
-    <div className="px-4 lg:mx-auto lg:max-w-2xl">
+    <div className="px-4 pb-safe lg:mx-auto lg:max-w-2xl">
       <PageHeader
         title="Settings"
         back={

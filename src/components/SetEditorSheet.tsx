@@ -4,7 +4,7 @@ import type { ExerciseKind, SetEntry, Settings } from '../db/types'
 import { displayWeight } from '../lib/units'
 import { attempt } from '../store/ui'
 import { SetInputs } from './SetInputs'
-import { Sheet } from './ui'
+import { PinnedFooter, Sheet } from './ui'
 
 /** Edit or delete a logged set. Values are shown and saved in the user's current unit. */
 export function SetEditorSheet({
@@ -34,24 +34,26 @@ function Editor({ set, settings, kind, onDone }: { set: SetEntry; settings: Sett
   return (
     <div className="space-y-4">
       <SetInputs kind={kind} unit={unit} step={settings.weightStep[unit]} weight={weight} reps={reps} onWeight={setWeight} onReps={setReps} />
-      <div className="flex gap-2">
-        <button
-          className="btn-ghost text-danger"
-          onClick={async () => {
-            if ((await attempt(() => deleteSet(set.id))) !== undefined) onDone()
-          }}
-        >
-          Delete
-        </button>
-        <button
-          className="btn-primary flex-1"
-          onClick={async () => {
-            if (await attempt(() => updateSet(set.id, weight === initialWeight ? { reps } : { weight, reps, unit }))) onDone()
-          }}
-        >
-          Save
-        </button>
-      </div>
+      <PinnedFooter>
+        <div className="flex gap-2">
+          <button
+            className="btn-ghost text-danger"
+            onClick={async () => {
+              if ((await attempt(() => deleteSet(set.id))) !== undefined) onDone()
+            }}
+          >
+            Delete
+          </button>
+          <button
+            className="btn-primary flex-1"
+            onClick={async () => {
+              if (await attempt(() => updateSet(set.id, weight === initialWeight ? { reps } : { weight, reps, unit }))) onDone()
+            }}
+          >
+            Save
+          </button>
+        </div>
+      </PinnedFooter>
     </div>
   )
 }
