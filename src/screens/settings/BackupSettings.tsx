@@ -14,7 +14,7 @@ export function BackupSettings() {
     <Group title="Backup file">
       <Row label="Export data" sub="Download everything as a JSON file">
         <button
-          className="btn-ghost min-h-10 text-sm"
+          className="btn-ghost min-h-11 text-sm"
           onClick={async () => {
             const text = await exportBackup()
             downloadText(`rep-tracker-${new Date().toISOString().slice(0, 10)}.json`, text)
@@ -24,7 +24,7 @@ export function BackupSettings() {
         </button>
       </Row>
       <Row label="Import data" sub="Merge a backup file (newer entries win)">
-        <button className="btn-ghost min-h-10 text-sm" onClick={() => fileRef.current?.click()}>
+        <button className="btn-ghost min-h-11 text-sm" onClick={() => fileRef.current?.click()}>
           Import
         </button>
         <input

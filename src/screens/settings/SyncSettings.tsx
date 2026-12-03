@@ -66,7 +66,7 @@ export function SyncSettings() {
             works offline.
           </p>
           <details className="mt-3 rounded-xl bg-surface-2 p-3 text-sm">
-            <summary className="min-h-8 font-semibold">First time? Set up GitHub (about 5 minutes)</summary>
+            <summary className="-m-3 p-3 font-semibold">First time? Set up GitHub (about 5 minutes)</summary>
             <ol className="mt-2 list-decimal space-y-2 pl-5">
               <li>
                 <a className={link} href={NEW_REPO_URL} target="_blank" rel="noreferrer">

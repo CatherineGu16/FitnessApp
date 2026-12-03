@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { db } from './db/db'
 import * as repo from './db/repo'
@@ -114,6 +114,30 @@ describe('merging a custom exercise into the library', () => {
     fireEvent.click(within(within(sheet).getByRole('list', { name: 'Library exercises' })).getByRole('button', { name: /^Plank/ }))
     expect(within(sheet).getByRole('alert')).toHaveTextContent("Can't merge")
     expect(within(sheet).getByRole('button', { name: 'Merge into Plank' })).toBeDisabled()
+  })
+})
+
+describe('deleting an exercise', () => {
+  it('deletes in one tap, goes back to the list and offers Undo', async () => {
+    const ex = await repo.createExercise({ name: 'Mystery Machine', subGroup: 'back', movement: 'pull' })
+    const ask = vi.spyOn(window, 'confirm')
+    try {
+      await go(`#/exercises/${encodeURIComponent(ex.id)}`)
+      render(<App />)
+      const flyout = await screen.findByRole('dialog', { name: 'Mystery Machine' })
+      fireEvent.click(await within(flyout).findByRole('button', { name: 'Edit exercise' }))
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit exercise' })).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(ask).not.toHaveBeenCalled()
+      expect(window.location.hash).toBe('#/')
+      expect((await db.exercises.get(ex.id))?.deleted).toBe(true)
+
+      const notice = (await screen.findAllByRole('status')).find((t) => t.textContent?.includes('Deleted Mystery Machine'))!
+      fireEvent.click(within(notice).getByRole('button', { name: 'Undo' }))
+      await waitFor(async () => expect((await db.exercises.get(ex.id))?.deleted).toBe(false))
+    } finally {
+      ask.mockRestore()
+    }
   })
 })
 

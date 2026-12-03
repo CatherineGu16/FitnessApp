@@ -22,7 +22,7 @@ export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseSum
 function Glance({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
   return (
     <div className={`px-2 py-3 ${accent ? 'bg-accent/10' : ''}`}>
-      <div className={`text-[11px] font-bold uppercase tracking-wider ${accent ? 'text-accent' : 'text-muted'}`}>{label}</div>
+      <div className={`label ${accent ? 'text-accent' : 'text-label'}`}>{label}</div>
       <div className={`mt-1 font-bold tabular-nums ${accent ? 'text-accent' : ''}`}>{value}</div>
       {sub && <div className="text-xs text-muted">{sub}</div>}
     </div>

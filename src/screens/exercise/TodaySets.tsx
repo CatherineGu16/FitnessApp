@@ -8,7 +8,7 @@ export function TodaySets({ sets, kind, unit, onEdit }: { sets: SetEntry[]; kind
   if (sets.length === 0) return null
   return (
     <section className="mb-3">
-      <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Today</h2>
+      <h2 className="mb-2 label text-label">Today</h2>
       <ol className="card overflow-hidden">
         {sets.map((s, i) => (
           <li key={s.id} className="border-b border-line last:border-b-0">

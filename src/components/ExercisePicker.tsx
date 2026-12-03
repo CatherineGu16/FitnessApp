@@ -83,5 +83,5 @@ export function ExercisePicker({ exercises, onPick }: { exercises: Exercise[]; o
 }
 
 function Divider({ children }: { children: string }) {
-  return <div className="bg-surface-2 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-muted">{children}</div>
+  return <div className="bg-surface-2 px-3 py-1 label text-label">{children}</div>
 }

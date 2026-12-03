@@ -23,7 +23,7 @@ export function ProgressCard({ sets, kind, unit }: { sets: NormSet[]; kind: Exer
 
   return (
     <section className="card mb-3 p-3" aria-label="Progress">
-      <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Progress</h2>
+      <h2 className="mb-2 label text-label">Progress</h2>
       {metrics.length > 1 && points.length >= 2 && (
         <div className="mb-2">
           <Segmented<Metric>

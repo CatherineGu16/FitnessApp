@@ -17,6 +17,12 @@ export function onDay(day: string, now: number): number {
   return t.getTime()
 }
 
+/** The day `n` calendar days from `day` ("YYYY-MM-DD"), e.g. shiftDay(today, -1) is yesterday. */
+export function shiftDay(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return dayKey(new Date(y, m - 1, d + n, 12).getTime())
+}
+
 /** A set expressed in the user's display unit. */
 export interface NormSet {
   reps: number

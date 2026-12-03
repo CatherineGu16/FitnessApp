@@ -11,7 +11,7 @@ export function RecordsCard({ sets, kind, unit }: { sets: NormSet[]; kind: Exerc
   const showHeaviest = kind === 'weight' || kind === 'assisted' || (kind === 'bodyweight' && !!recs.heaviest)
   return (
     <section className="card mb-3 p-3">
-      <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold">
+      <h2 className="mb-2 flex items-center gap-2 label text-gold">
         <TrophyIcon width={16} height={16} /> Personal records
       </h2>
       <dl className={`grid gap-2 text-center ${showHeaviest ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -30,7 +30,7 @@ export function RecordsCard({ sets, kind, unit }: { sets: NormSet[]; kind: Exerc
 function Record({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-surface-2 p-2">
-      <dt className="text-[11px] text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-label">{label}</dt>
       <dd className="font-bold tabular-nums">{value}</dd>
     </div>
   )

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { deleteSet, updateSet } from '../db/repo'
+import { deleteSet, restoreSet, updateSet } from '../db/repo'
 import type { ExerciseKind, SetEntry, Settings } from '../db/types'
 import { displayWeight } from '../lib/units'
-import { attempt } from '../store/ui'
+import { attempt, toast } from '../store/ui'
 import { SetInputs } from './SetInputs'
 import { PinnedFooter, Sheet } from './ui'
 
@@ -39,7 +39,15 @@ function Editor({ set, settings, kind, onDone }: { set: SetEntry; settings: Sett
           <button
             className="btn-ghost text-danger"
             onClick={async () => {
-              if ((await attempt(() => deleteSet(set.id))) !== undefined) onDone()
+              // deleteSet resolves to nothing, so map success to `true` (attempt gives undefined on failure).
+              const deleted = await attempt(async () => {
+                await deleteSet(set.id)
+                return true
+              })
+              if (!deleted) return
+              onDone()
+              // One tap to delete, one tap to take it back.
+              toast('Set deleted', 'info', { label: 'Undo', run: () => void attempt(() => restoreSet(set.id)) })
             }}
           >
             Delete

@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { usePendingCount } from '../hooks/data'
+import { useHorizontalSwipe } from '../hooks/gestures'
 import { formatRelative } from '../lib/format'
 import { useSync } from '../sync/engine'
 import { useToasts } from '../store/ui'
@@ -66,7 +67,7 @@ export function Stepper({
   const bump = (d: number) => onChange(clamp(value + d))
   return (
     <div className="flex-1">
-      <div className="mb-1 text-center text-xs font-semibold uppercase tracking-wide text-muted">{label}</div>
+      <div className="mb-1 text-center label text-label">{label}</div>
       <div className="flex items-center rounded-2xl bg-surface-2">
         <button aria-label={`Decrease ${label}`} className="tap grid h-14 w-12 shrink-0 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(-step)}>
           <MinusIcon />
@@ -184,10 +185,20 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
-/** Panel that slides in from the right over the page: full screen on phones, a drawer on wider screens. */
+/**
+ * Panel that slides in from the right over the page: full screen on phones, a drawer on wider screens.
+ * Swiping right anywhere on it closes it (the ✕ is a reach at the top).
+ */
 export function Flyout({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const area = useVisibleArea()
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
+  const swipe = useHorizontalSwipe((dir) => dir === 'right' && onClose())
+  // A sheet opened from the panel (edit set, edit exercise) sits inside it in React's tree, so its touches
+  // bubble here too; only swipes on the panel itself close it.
+  const onTouchStart = (e: TouchEvent) => {
+    if ((e.target as Element).closest('[role="dialog"]') === e.currentTarget) swipe.onTouchStart(e)
+    else swipe.onTouchCancel()
+  }
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
@@ -199,8 +210,10 @@ export function Flyout({ label, onClose, children }: { label: string; onClose: (
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="flyout-in flex h-full w-full flex-col border-line bg-bg sm:max-w-lg sm:border-l [&:has(>[data-footer]:empty)]:pb-[env(safe-area-inset-bottom)]"
+        className="flyout-in flex h-full w-full touch-pan-y flex-col border-line bg-bg sm:max-w-lg sm:border-l [&:has(>[data-footer]:empty)]:pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
+        {...swipe}
+        onTouchStart={onTouchStart}
       >
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
           <FooterSlot.Provider value={slot}>{children}</FooterSlot.Provider>
@@ -211,40 +224,41 @@ export function Flyout({ label, onClose, children }: { label: string; onClose: (
   )
 }
 
+/**
+ * Backup status as a dot: green when everything is backed up, red while anything isn't (pending,
+ * saving, offline, error, or no backup set up). It pulses while saving. The words are in the
+ * label and tooltip; tapping opens the sync settings.
+ */
 export function SyncPill() {
   const { status, lastSyncAt, error } = useSync()
   const pending = usePendingCount()
   let text: string
-  let tone = 'text-muted'
   switch (status) {
     case 'syncing':
       text = 'Syncing…'
       break
     case 'offline':
       text = pending ? `Offline · ${pending} saved on device` : 'Offline'
-      tone = 'text-gold'
       break
     case 'error':
-      text = 'Sync error'
-      tone = 'text-danger'
+      text = `Sync error${error ? `: ${error}` : ''}`
       break
     case 'needsToken':
       text = pending ? `${pending} pending · access key needed` : 'Access key needed'
-      tone = 'text-gold'
       break
     case 'disconnected':
-      text = 'On this device'
+      text = 'Not backed up'
       break
     default:
-      text = pending ? `⏳ ${pending} pending` : `✓ Synced${lastSyncAt ? ` ${formatRelative(lastSyncAt)}` : ''}`
+      text = pending ? `${pending} pending` : `Synced${lastSyncAt ? ` ${formatRelative(lastSyncAt)}` : ''}`
   }
+  const synced = status === 'idle' && pending === 0
   return (
-    <Link
-      to="/settings#sync"
-      title={error ?? undefined}
-      className={`inline-flex min-h-8 items-center rounded-full border border-line bg-surface px-3 text-xs font-medium transition-colors hover:bg-surface-2 ${tone}`}
-    >
-      {text}
+    <Link to="/settings#sync" aria-label={text} title={text} className="tap grid place-items-center rounded-full hover:bg-surface-2">
+      <span
+        data-synced={synced}
+        className={`size-2.5 rounded-full ${synced ? 'bg-accent' : 'bg-danger'} ${status === 'syncing' ? 'motion-safe:animate-pulse' : ''}`}
+      />
     </Link>
   )
 }
@@ -254,16 +268,28 @@ export function Toasts() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[max(env(safe-area-inset-top),0.75rem)] z-[60] flex flex-col items-center gap-2 px-4">
       {toasts.map((t) => (
-        <button
+        <div
           key={t.id}
-          onClick={() => dismiss(t.id)}
           role="status"
-          className={`pointer-events-auto max-w-md rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg ${
+          className={`pointer-events-auto flex max-w-md items-center gap-1 rounded-2xl text-sm font-semibold shadow-lg ${
             t.tone === 'pr' ? 'bg-gold text-black' : t.tone === 'error' ? 'bg-danger text-white' : 'bg-surface-2 text-fg'
           }`}
         >
-          {t.text}
-        </button>
+          <button className="min-h-11 flex-1 px-4 py-2 text-left" onClick={() => dismiss(t.id)}>
+            {t.text}
+          </button>
+          {t.action && (
+            <button
+              className={`mr-1 min-h-11 rounded-xl px-3 font-bold underline-offset-2 hover:underline ${t.tone === 'info' ? 'text-accent' : ''}`}
+              onClick={() => {
+                dismiss(t.id)
+                t.action!.run()
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+        </div>
       ))}
     </div>
   )

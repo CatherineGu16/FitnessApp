@@ -184,3 +184,37 @@ A custom exercise (e.g. one made before the library had it) can be merged into a
 
 Also fixed: disconnecting while a sync was in flight let the finishing sync re-save the sync settings and status, reconnecting the device; a pass now drops its results if the connection changed.
 
+
+## UX audit (2026-12-03)
+
+Audit of the app from a phone-in-the-gym point of view. Checked items are done.
+
+### Priority 1 — friction or risk on every visit
+- [x] **Date field.** Logging is for today; "Log for an earlier day" is a quiet link that opens a clearly marked mode (gold outline, "Logging for [date] · Back to today", button "Log set for …"), starting on yesterday.
+- [x] **Undo.** Every logged set confirms ("Logged 135 lb × 8 ✓") with Undo; deleting a set is one tap with "Set deleted · Undo". Only the newest Undo is shown, for 6 s.
+- [x] **First run.** Before any set is logged, home offers a button per group of the current split to browse.
+- [x] **"Not tried yet" A–Z.** (Option for later: machines first, then free weights.)
+- [x] Bugs found on the way: deleting a set or an exercise left its sheet open (success check misread a void result).
+
+### Navigation (from feedback)
+- [x] **Right-edge swipe reopened a closed exercise.** Closing now replaces the panel's history entry instead of stepping back, so iOS "forward" has nothing to reopen; a left-edge (back) swipe still closes the panel.
+- [x] **Swipe between chips on home.** Left = next chip, right = previous, no wrap; only clearly horizontal swipes (≥ 60 px, more than 2× sideways than vertical) away from the screen edges; the list slides in from the chip's side and the chip row keeps the selection in view.
+
+### Priority 2 — unclear or inconsistent
+- [x] **"▶ 135 lb × 9" on rows is cryptic.** Now "Next 135 lb × 9".
+- [x] **Rows repeat themselves.** Best only shows when it differs from Last.
+- [x] **Untried rows say "No sets yet".** They show equipment and target muscle instead (e.g. "Machine · Lats"), using a short gym name per muscle (`MUSCLE_SHORT`).
+- [x] **Split filter is easy to miss.** The split dropdown stays put and only the chips beside it scroll. The Push/Pull/Legs "Other" chip is now "Full body".
+- [x] **"On this device" pill is ambiguous.** Now "Not backed up", in a muted gold.
+- [x] **Inconsistent delete confirmations.** Deleting an exercise no longer uses `confirm()`: one tap, then "Deleted [name] · Undo" (`restoreExercise`).
+- [x] **Pinned exercises appear twice.** They're listed only under Pinned; a section holding only pinned exercises is left out.
+
+### Priority 3 — polish and accessibility
+- [x] **Small tap targets.** History set chips, "+ Add weight", the chips and the Split dropdown (plus Back to today, Merge, muscle chips, backup buttons and the GitHub setup toggle) are now at least 44 px.
+- [x] **Tiny labels.** Uppercase labels ("LAST", "BEST", section headers, stepper labels) use one `label` style: 13 px, in a new `text-label` colour brighter than muted. Record names went from 11 to 12 px.
+- [x] **No timer for timed holds.** Timed exercises get "Start timer" under the Seconds stepper: a big m:ss clock, Cancel, and "Stop & log", which logs the seconds held and leaves them in the stepper. The screen is kept awake while it runs (Wake Lock, where supported). Not offered when logging for an earlier day.
+- [x] **Closing the exercise panel is a reach.** Swipe right anywhere on the panel to close it (same rules as the chip swipe; swipes inside an edit sheet opened from it don't count).
+- [x] **Zoom is disabled** (by request). Kept; the larger labels and targets above offset most of the cost.
+
+### From feedback
+- [x] **Sync status is a dot** in the header: green when everything is backed up, red otherwise (changes pending, saving — pulsing — offline, error, or no backup set up). Its label and tooltip carry the words; tapping still opens sync settings.

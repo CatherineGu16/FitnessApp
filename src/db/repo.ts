@@ -122,6 +122,18 @@ export function deleteExercise(id: string): Promise<void> {
   })
 }
 
+/** Bring back a deleted exercise (Undo). */
+export function restoreExercise(id: string): Promise<Exercise> {
+  return db.transaction('rw', db.exercises, db.outbox, async () => {
+    const ex = await db.exercises.get(id)
+    if (!ex) throw new Error(`Exercise not found: ${id}`)
+    const next: Exercise = { ...ex, deleted: false, updatedAt: now() }
+    await db.exercises.put(next)
+    await enqueue('exercises', id)
+    return next
+  })
+}
+
 /**
  * Merge a custom exercise into another one (normally its library equivalent): every set moves over,
  * a pin carries over, and the custom exercise is removed, all in one transaction. The removed
@@ -267,6 +279,18 @@ export function deleteSet(id: string): Promise<void> {
     const set = await mustGet(db.sets.get(id), 'Set', id)
     await db.sets.put({ ...set, deleted: true, updatedAt: now() })
     await enqueue('sets', id)
+  })
+}
+
+/** Bring back a deleted set (Undo). */
+export function restoreSet(id: string): Promise<SetEntry> {
+  return db.transaction('rw', db.sets, db.outbox, async () => {
+    const set = await db.sets.get(id)
+    if (!set) throw new Error(`Set not found: ${id}`)
+    const next: SetEntry = { ...set, deleted: false, updatedAt: now() }
+    await db.sets.put(next)
+    await enqueue('sets', id)
+    return next
   })
 }
 

@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { createExercise, deleteExercise, updateExercise } from '../db/repo'
+import { createExercise, deleteExercise, restoreExercise, updateExercise } from '../db/repo'
 import { BODY_PARTS, EQUIPMENT, MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SubGroup } from '../db/types'
-import { OPENED_FROM_LIST } from '../hooks/navigation'
 import { attempt, toast } from '../store/ui'
 import { MergeExercise } from './MergeExercise'
 import { MusclePicker } from './MusclePicker'
@@ -52,9 +51,8 @@ export function EditExerciseSheet({
               close()
               // The merged exercise is gone; show where its history went. If its own panel was open,
               // replace it (it no longer exists); from elsewhere (Settings), open the new one on top.
-              // Keep that entry's own state so Close still goes back the way it came.
               const onItsPanel = location.pathname === `/exercises/${encodeURIComponent(exercise.id)}`
-              navigate(`/exercises/${encodeURIComponent(into.id)}`, { replace: onItsPanel, state: onItsPanel ? location.state : OPENED_FROM_LIST })
+              navigate(`/exercises/${encodeURIComponent(into.id)}`, { replace: onItsPanel })
             }}
           />
         ) : (
@@ -102,15 +100,21 @@ function Form({
     if (!res) return
     toast(exercise ? 'Saved' : `Added ${res.name}`)
     onDone()
-    if (!exercise) navigate(`/exercises/${encodeURIComponent(res.id)}`, { state: OPENED_FROM_LIST })
+    if (!exercise) navigate(`/exercises/${encodeURIComponent(res.id)}`)
   }
 
   const remove = async () => {
     if (!exercise) return
-    if (!confirm(`Delete "${exercise.name}"? Its logged sets stay saved.`)) return
-    if ((await attempt(() => deleteExercise(exercise.id))) === undefined) return
+    // deleteExercise resolves to nothing, so map success to `true` (attempt gives undefined on failure).
+    const deleted = await attempt(async () => {
+      await deleteExercise(exercise.id)
+      return true
+    })
+    if (!deleted) return
     onDone()
     navigate('/', { replace: true })
+    // No confirm pop-up: like deleting a set, one tap and an Undo.
+    toast(`Deleted ${exercise.name}`, 'info', { label: 'Undo', run: () => void attempt(() => restoreExercise(exercise.id)) })
   }
 
   return (
@@ -187,7 +191,7 @@ function Form({
       {onMerge && (
         <div className="rounded-xl bg-surface-2 p-3 text-sm">
           <p className="text-muted">Same as an exercise in the library?</p>
-          <button className="mt-1 min-h-10 font-semibold text-accent hover:underline" onClick={onMerge}>
+          <button className="mt-1 min-h-11 font-semibold text-accent hover:underline" onClick={onMerge}>
             Merge it into the library exercise…
           </button>
         </div>

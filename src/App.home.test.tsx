@@ -11,13 +11,19 @@ import { go, history, pastSet, resetApp } from './test/app'
 beforeEach(resetApp)
 
 describe('home', () => {
-  it('lists exercises done, grouped by body part, with last and best', async () => {
+  it('lists exercises done, grouped by body part, with last, best (when different) and next', async () => {
     await history()
+    await pastSet('seed:back-squat', 1, 175, 5)
     render(<App />)
     const arms = await screen.findByRole('region', { name: 'Arms' })
     const curl = within(arms).getByRole('link', { name: /Barbell Curl/ })
     expect(curl).toHaveTextContent('Last 50 lb × 10 · 2d ago')
-    expect(curl).toHaveTextContent('Best 50 lb × 10')
+    expect(curl).toHaveTextContent('Next 50 lb × 10')
+    // Best is the same as Last here, so it isn't repeated.
+    expect(curl).not.toHaveTextContent('Best')
+    const squat = within(screen.getByRole('region', { name: 'Legs' })).getByRole('link', { name: /Back Squat/ })
+    expect(squat).toHaveTextContent('Last 175 lb × 5')
+    expect(squat).toHaveTextContent('Best 185 lb × 5')
     expect(within(arms).getByRole('link', { name: /Tricep Pushdown/ })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Legs' })).getByRole('link', { name: /Back Squat/ })).toBeInTheDocument()
     // Only areas you've trained, and no session/timer UI.
@@ -33,14 +39,28 @@ describe('home', () => {
     expect(await within(flyout).findByRole('button', { name: 'Log set' })).toBeInTheDocument()
     // The list stays underneath.
     expect(screen.getByRole('region', { name: 'Legs' })).toBeInTheDocument()
+    const entries = window.history.length
     fireEvent.click(within(flyout).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(window.location.hash).toBe('#/')
+    // Closing replaces the panel's history entry, so there's no "forward" left to reopen it.
+    expect(window.history.length).toBe(entries)
+    // (History traversal is asynchronous, so give it time to land before checking.)
+    await act(async () => {
+      window.history.forward()
+      await new Promise((r) => setTimeout(r, 100))
+    })
+    expect(window.location.hash).toBe('#/')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('has no tab bar; the header gear opens Settings and Back returns to the list', async () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'Exercises' })
+    // The sync status is a dot: red until backed up; its label says why.
+    const dot = screen.getByRole('link', { name: 'Not backed up' })
+    expect(dot).toHaveAttribute('href', '#/settings#sync')
+    expect(dot.querySelector('[data-synced]')).toHaveAttribute('data-synced', 'false')
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
@@ -48,17 +68,30 @@ describe('home', () => {
     expect(await screen.findByRole('heading', { name: 'Exercises' })).toBeInTheDocument()
   })
 
-  it('shows pinned exercises first, even ones not done yet', async () => {
+  it('shows pinned exercises first, even ones not done yet, and only there', async () => {
     await history()
     await repo.toggleFavorite('seed:crunch')
+    await repo.toggleFavorite('seed:tricep-pushdown')
     render(<App />)
     const pinned = await screen.findByRole('region', { name: 'Pinned' })
-    expect(within(pinned).getByRole('link', { name: /^Crunch/ })).toHaveTextContent('No sets yet')
+    // Untried: equipment and target muscle instead of an empty "no sets".
+    expect(within(pinned).getByRole('link', { name: /^Crunch/ })).toHaveTextContent('Bodyweight · Abs')
+    expect(within(pinned).getByRole('link', { name: /^Tricep Pushdown/ })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Arms' })).not.toHaveTextContent('Tricep Pushdown')
+    expect(screen.getAllByRole('link', { name: /^Tricep Pushdown/ })).toHaveLength(1)
   })
 
-  it('shows an empty state before anything is logged', async () => {
+  it('offers a way to browse before anything is logged, with untried exercises A–Z', async () => {
     render(<App />)
-    expect(await screen.findByText('No workouts yet')).toBeInTheDocument()
+    const browse = await screen.findByRole('region', { name: 'Browse' })
+    expect(browse).toHaveTextContent('No workouts yet')
+    fireEvent.click(within(browse).getByRole('button', { name: 'Chest' }))
+    expect(screen.getByRole('radio', { name: 'Chest' })).toHaveAttribute('aria-checked', 'true')
+    const names = within(await screen.findByRole('region', { name: 'Not tried yet' }))
+      .getAllByRole('link')
+      .map((l) => l.querySelector('.font-semibold')!.textContent!)
+    expect(names[0]).toBe('Assisted Dip')
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
   })
 
   it('search finds any exercise and opens it', async () => {
@@ -88,6 +121,70 @@ describe('area filter', () => {
   })
 })
 
+describe('swiping the exercise panel', () => {
+  const swipe = (el: HTMLElement, fromX: number, toX: number, dy = 0) => {
+    fireEvent.touchStart(el, { touches: [{ clientX: fromX, clientY: 300 }] })
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: toX, clientY: 300 + dy }] })
+  }
+
+  it('closes on a swipe right, but not a swipe left, a vertical drag or a swipe inside a sheet', async () => {
+    await history()
+    render(<App />)
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Arms' })).getByRole('link', { name: /Barbell Curl/ }))
+    const flyout = await screen.findByRole('dialog', { name: 'Barbell Curl' })
+    const logButton = await within(flyout).findByRole('button', { name: 'Log set' })
+    swipe(logButton, 300, 200)
+    swipe(logButton, 200, 300, 150)
+    expect(screen.getByRole('dialog', { name: 'Barbell Curl' })).toBeInTheDocument()
+
+    fireEvent.click(within(flyout).getByRole('button', { name: /^Edit 50 lb × 10/ }))
+    const sheet = await screen.findByRole('dialog', { name: 'Edit set' })
+    swipe(within(sheet).getByLabelText('Reps'), 100, 250)
+    expect(screen.getByRole('dialog', { name: 'Barbell Curl' })).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+
+    swipe(logButton, 100, 250)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(window.location.hash).toBe('#/')
+  })
+})
+
+describe('swiping between chips', () => {
+  const swipe = (el: HTMLElement, fromX: number, toX: number, dy = 0) => {
+    fireEvent.touchStart(el, { touches: [{ clientX: fromX, clientY: 300 }] })
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: toX, clientY: 300 + dy }] })
+  }
+  const selected = () => screen.getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')!.textContent
+
+  it('moves to the next or previous chip, but not past either end', async () => {
+    await history()
+    render(<App />)
+    const list = (await screen.findByRole('region', { name: 'Arms' })).parentElement!.parentElement!
+    expect(selected()).toBe('All')
+    swipe(list, 300, 380) // right at the start: nothing before All
+    expect(selected()).toBe('All')
+    swipe(list, 400, 300) // left: next chip
+    expect(selected()).toBe('Chest')
+    swipe(list, 400, 300)
+    expect(selected()).toBe('Back')
+    swipe(list, 300, 400) // right: previous chip
+    expect(selected()).toBe('Chest')
+    for (let i = 0; i < 10; i++) swipe(list, 400, 300)
+    expect(selected()).toBe('Full body')
+  })
+
+  it('ignores mostly vertical drags, short flicks and edge swipes (iOS back/forward)', async () => {
+    await history()
+    render(<App />)
+    const list = (await screen.findByRole('region', { name: 'Arms' })).parentElement!.parentElement!
+    swipe(list, 400, 300, 120) // scrolling the list
+    swipe(list, 400, 360) // too short
+    swipe(list, 10, 200) // from the left edge
+    swipe(list, window.innerWidth - 5, 600) // from the right edge
+    expect(selected()).toBe('All')
+  })
+})
+
 describe('workout splits', () => {
   it('filters by push/pull/legs, upper/lower and Arnold as well as body part', async () => {
     await history()
@@ -97,6 +194,7 @@ describe('workout splits', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'ppl' } })
     expect(await screen.findByRole('region', { name: 'Push' })).toHaveTextContent('Tricep Pushdown')
     expect(screen.getByRole('region', { name: 'Pull' })).toHaveTextContent('Barbell Curl')
+    expect(screen.getByRole('radio', { name: 'Full body' })).toBeInTheDocument()
     // Rows name their general group when the heading doesn't.
     expect(within(screen.getByRole('region', { name: 'Push' })).getByRole('link', { name: /Bench Press/ })).toHaveTextContent('Bench PressChest')
 

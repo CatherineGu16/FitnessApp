@@ -105,7 +105,7 @@ export function MusclePicker({ value, onChange }: { value: MuscleMap; onChange: 
               if (!inRegion.length) return null
               return (
                 <li key={r.key} role="presentation">
-                  <div role="presentation" className="px-3 pt-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <div role="presentation" className="px-3 pt-2 pb-1 label text-label">
                     {r.label}
                   </div>
                   <ul role="group" aria-label={r.label}>
@@ -137,7 +137,7 @@ export function MusclePicker({ value, onChange }: { value: MuscleMap; onChange: 
             return (
               <li
                 key={m}
-                className={`flex min-h-10 items-center gap-1 rounded-full border py-1 pr-1 pl-3 text-sm ${isTarget ? 'border-accent bg-accent/10' : 'border-line bg-surface-2'}`}
+                className={`flex min-h-11 items-center gap-1 rounded-full border py-1 pr-1 pl-3 text-sm ${isTarget ? 'border-accent bg-accent/10' : 'border-line bg-surface-2'}`}
               >
                 <span className={isTarget ? 'font-semibold' : ''}>{MUSCLE_LABELS[m]}</span>
                 <button

@@ -8,7 +8,7 @@ export function HistoryList({ sets, kind, unit, onEdit }: { sets: SetEntry[]; ki
   const days = groupByDay(sets)
   return (
     <section className="mb-4">
-      <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">History</h2>
+      <h2 className="mb-2 label text-label">History</h2>
       {days.length === 0 ? (
         <Empty title="No history yet">Log your first set above.</Empty>
       ) : (
@@ -22,7 +22,7 @@ export function HistoryList({ sets, kind, unit, onEdit }: { sets: SetEntry[]; ki
                   return (
                     <button
                       key={s.id}
-                      className="min-h-9 rounded-full bg-surface-2 px-3 text-sm tabular-nums hover:bg-line"
+                      className="min-h-11 rounded-full bg-surface-2 px-3 text-sm tabular-nums hover:bg-line"
                       aria-label={`Edit ${label} on ${formatDate(s.performedAt)}`}
                       onClick={() => onEdit(s)}
                     >

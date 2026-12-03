@@ -44,7 +44,7 @@ export function SetInputs({
       </div>
       {kind === 'bodyweight' && (
         <button
-          className="mt-2 min-h-9 text-sm font-semibold text-accent hover:underline"
+          className="mt-2 min-h-11 text-sm font-semibold text-accent hover:underline"
           onClick={() => {
             if (showWeight) onWeight(0)
             setAddingWeight(!showWeight)

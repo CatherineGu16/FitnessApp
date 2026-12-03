@@ -27,9 +27,9 @@ export function doneByGroup(exercises: Exercise[], groups: Grouping[], lastAt: (
   })
 }
 
-/** Exercises matching `matches` that you've never done, in library order. */
+/** Exercises matching `matches` that you've never done, A–Z so a long list is easy to scan. */
 export function untried(exercises: Exercise[], matches: (e: Exercise) => boolean, lastAt: (id: string) => number | undefined): Exercise[] {
-  return exercises.filter((e) => matches(e) && !lastAt(e.id)).sort((a, b) => a.sortIndex - b.sortIndex)
+  return exercises.filter((e) => matches(e) && !lastAt(e.id)).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** Stable partition: exercises done before come first (most recent first), the rest keep their order. */

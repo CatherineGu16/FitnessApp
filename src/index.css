@@ -8,6 +8,8 @@
   --line: #2a2f37;
   --fg: #f2f4f7;
   --muted: #9aa3af;
+  /* Small uppercase labels: brighter than muted so they read at a glance. */
+  --label: #c4cbd5;
   --accent: #34d399;
   --on-accent: #052e22;
   --danger: #f87171;
@@ -23,6 +25,7 @@
   --line: #d9dde3;
   --fg: #111418;
   --muted: #5b6573;
+  --label: #3c4450;
   --accent: #059669;
   --on-accent: #ffffff;
   --danger: #dc2626;
@@ -37,6 +40,7 @@
   --color-line: var(--line);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
+  --color-label: var(--label);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
@@ -100,6 +104,11 @@
   @apply min-h-12 min-w-12 select-none active:scale-[0.97] transition-[transform,background-color,color];
 }
 
+/* Section headings and small field labels ("LAST", "HISTORY"); pair with a colour, usually text-label. */
+@utility label {
+  @apply text-[13px] font-bold uppercase tracking-wider;
+}
+
 @utility card {
   @apply rounded-2xl bg-surface border border-line;
 }
@@ -146,5 +155,31 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Home list entering after a chip change, from the side the chip is on. */
+@keyframes slide-from-right {
+  from {
+    transform: translateX(2rem);
+    opacity: 0.3;
+  }
+}
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-2rem);
+    opacity: 0.3;
+  }
+}
+@utility slide-from-right {
+  animation: slide-from-right 180ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@utility slide-from-left {
+  animation: slide-from-left 180ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
 }

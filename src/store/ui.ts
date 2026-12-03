@@ -53,15 +53,22 @@ export function applyTheme(theme: Theme) {
 
 // ---------- Toasts ----------
 
+/** A button on a toast, e.g. Undo. */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 export interface Toast {
   id: number
   text: string
   tone: 'info' | 'pr' | 'error'
+  action?: ToastAction
 }
 
 interface ToastState {
   toasts: Toast[]
-  push: (text: string, tone?: Toast['tone']) => void
+  push: (text: string, tone?: Toast['tone'], action?: ToastAction) => void
   dismiss: (id: number) => void
 }
 
@@ -69,15 +76,18 @@ let nextToast = 1
 
 export const useToasts = create<ToastState>((set, get) => ({
   toasts: [],
-  push: (text, tone = 'info') => {
+  push: (text, tone = 'info', action) => {
     const id = nextToast++
-    set({ toasts: [...get().toasts, { id, text, tone }] })
-    setTimeout(() => get().dismiss(id), tone === 'pr' ? 4000 : 2500)
+    // Only the latest Undo is offered; an older one is superseded by the newer action.
+    const kept = action ? get().toasts.filter((t) => !t.action) : get().toasts
+    set({ toasts: [...kept, { id, text, tone, action }] })
+    // Leave time to reach an action button.
+    setTimeout(() => get().dismiss(id), action ? 6000 : tone === 'pr' ? 4000 : 2500)
   },
   dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
 }))
 
-export const toast = (text: string, tone?: Toast['tone']) => useToasts.getState().push(text, tone)
+export const toast = (text: string, tone?: Toast['tone'], action?: ToastAction) => useToasts.getState().push(text, tone, action)
 
 /** Run an async action and surface failures as a toast instead of an unhandled rejection. */
 export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {

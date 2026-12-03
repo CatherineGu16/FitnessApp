@@ -47,12 +47,14 @@ describe('doneByGroup', () => {
 })
 
 describe('untried', () => {
-  it('lists a group\'s exercises not done yet, in library order', () => {
+  it('lists a group\'s exercises not done yet, A–Z', () => {
     const push = groups('ppl').find((g) => g.key === 'push')!
     const list = untried(SEED_EXERCISES, push.matches, seen)
     expect(list.every((e) => e.movement === 'push')).toBe(true)
     expect(list.map((e) => e.id)).not.toContain('seed:bench-press')
-    expect(list.map((e) => e.sortIndex)).toEqual([...list.map((e) => e.sortIndex)].sort((a, b) => a - b))
+    const names = list.map((e) => e.name)
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+    expect(names[0]).toBe('Arnold Press')
   })
 })
 

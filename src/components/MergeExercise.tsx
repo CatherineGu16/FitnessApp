@@ -100,7 +100,7 @@ export function MergeExercise({ exercise, onCancel, onMerged }: { exercise: Exer
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      <div className="text-[11px] font-bold uppercase tracking-wider text-muted">{query.trim() ? 'Results' : 'Suggested'}</div>
+      <div className="label text-label">{query.trim() ? 'Results' : 'Suggested'}</div>
       {results.length === 0 ? (
         <p className="text-sm text-muted">{query.trim() ? 'No matches.' : 'No close matches by name. Search the library above.'}</p>
       ) : (

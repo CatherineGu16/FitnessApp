@@ -1,13 +1,14 @@
 import { Link } from 'react-router'
+import { EQUIPMENT_LABELS, MUSCLE_SHORT } from '../db/taxonomy'
 import type { Exercise, Unit } from '../db/types'
 import type { ExerciseSummary } from '../hooks/data'
-import { OPENED_FROM_LIST } from '../hooks/navigation'
 import { formatDaysAgo, formatSet } from '../lib/format'
 
 /**
  * One row in the exercise list, built for a glance between sets:
  *   Bench Press  Chest
- *   Last 135 lb × 8 · 3d ago   Best 140 lb × 8   ▶ 135 × 9
+ *   Last 135 lb × 8 · 3d ago   Best 140 lb × 8   Next 135 lb × 9
+ * Best is left out when it's the same as Last; an untried exercise shows its equipment and target instead.
  */
 export function ExerciseRow({
   ex,
@@ -23,9 +24,12 @@ export function ExerciseRow({
 }) {
   const bw = ex.kind
   const doneNow = summary?.current.length ?? 0
+  const last = summary?.last && formatSet(summary.last, unit, bw)
+  const best = summary?.best && formatSet(summary.best, unit, bw)
+  const target = ex.muscles.target[0]
   return (
     <div className="flex items-center gap-1 border-b border-line last:border-b-0">
-      <Link to={`/exercises/${encodeURIComponent(ex.id)}`} state={OPENED_FROM_LIST} className="flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pr-3 pl-3 transition-colors hover:bg-surface-2">
+      <Link to={`/exercises/${encodeURIComponent(ex.id)}`} className="flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pr-3 pl-3 transition-colors hover:bg-surface-2">
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold">{ex.name}</span>
           {group && <span className="shrink-0 text-xs text-muted">{group}</span>}
@@ -37,25 +41,23 @@ export function ExerciseRow({
         </div>
         {summary?.best ? (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm">
-            {summary.last && (
+            {last && (
               <span className="text-muted">
-                Last <span className="text-fg">{formatSet(summary.last, unit, bw)}</span>
+                Last <span className="text-fg">{last}</span>
                 {summary.lastAt && ` · ${formatDaysAgo(summary.lastAt)}`}
               </span>
             )}
-            {summary.best && (
+            {best !== last && (
               <span className="text-muted">
-                Best <span className="text-fg">{formatSet(summary.best, unit, bw)}</span>
+                Best <span className="text-fg">{best}</span>
               </span>
             )}
-            {summary.start && (
-              <span className="font-semibold text-accent">
-                ▶ {formatSet(summary.start, unit, bw)}
-              </span>
-            )}
+            {summary.start && <span className="font-semibold text-accent">Next {formatSet(summary.start, unit, bw)}</span>}
           </div>
         ) : (
-          <div className="mt-0.5 text-sm text-muted">No sets yet</div>
+          <div className="mt-0.5 text-sm text-muted">
+            {[EQUIPMENT_LABELS[ex.equipment], target && MUSCLE_SHORT[target]].filter(Boolean).join(' · ')}
+          </div>
         )}
       </Link>
     </div>

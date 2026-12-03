@@ -1,11 +1,11 @@
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 
-/** Marks an exercise detail opened from the list, so closing it can go back instead of pushing a new entry. */
-export const OPENED_FROM_LIST = { fromList: true }
-
-/** Close the exercise detail flyout: step back if it was opened from the list, otherwise replace the URL with the list. */
+/**
+ * Close the exercise detail flyout. Opening one adds a history entry, so iOS's back swipe (from the
+ * left edge) closes it. Closing *replaces* that entry with the list rather than stepping back, so
+ * there's no "forward" entry left behind for a right-edge swipe to reopen a panel you closed.
+ */
 export function useCloseExercise() {
   const navigate = useNavigate()
-  const { state } = useLocation()
-  return () => (state?.fromList ? navigate(-1) : navigate('/', { replace: true }))
+  return () => navigate('/', { replace: true })
 }

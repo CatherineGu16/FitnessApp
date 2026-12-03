@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-4">
-      <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">{title}</h2>
+      <h2 className="mb-2 label text-label">{title}</h2>
       <div className="card divide-y divide-line overflow-hidden">{children}</div>
     </section>
   )
