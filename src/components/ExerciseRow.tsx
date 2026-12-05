@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { NavLink } from 'react-router'
 import { EQUIPMENT_LABELS, MUSCLE_SHORT } from '../db/taxonomy'
 import type { Exercise, Unit } from '../db/types'
 import type { ExerciseSummary } from '../hooks/data'
@@ -29,7 +29,13 @@ export function ExerciseRow({
   const target = ex.muscles.target[0]
   return (
     <div className="flex items-center gap-1 border-b border-line last:border-b-0">
-      <Link to={`/exercises/${encodeURIComponent(ex.id)}`} className="flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pr-3 pl-3 transition-colors hover:bg-surface-2">
+      {/* The open exercise's row is highlighted (seen beside the panel on desktop). */}
+      <NavLink
+        to={`/exercises/${encodeURIComponent(ex.id)}`}
+        className={({ isActive }) =>
+          `flex min-h-16 min-w-0 flex-1 flex-col justify-center py-2 pr-3 pl-3 transition-colors hover:bg-surface-2 ${isActive ? 'bg-accent/10 shadow-[inset_3px_0_0_var(--accent)]' : ''}`
+        }
+      >
         <div className="flex items-center gap-2">
           <span className="truncate font-semibold">{ex.name}</span>
           {group && <span className="shrink-0 text-xs text-muted">{group}</span>}
@@ -59,7 +65,7 @@ export function ExerciseRow({
             {[EQUIPMENT_LABELS[ex.equipment], target && MUSCLE_SHORT[target]].filter(Boolean).join(' · ')}
           </div>
         )}
-      </Link>
+      </NavLink>
     </div>
   )
 }

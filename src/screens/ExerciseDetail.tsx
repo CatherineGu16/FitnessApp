@@ -9,6 +9,7 @@ import { db } from '../db/db'
 import { toggleFavorite } from '../db/repo'
 import type { SetEntry } from '../db/types'
 import { summarize, useAllSets, useExercise, useSettings, useToday, useWorkouts } from '../hooks/data'
+import { useIsDesktop } from '../hooks/media'
 import { useCloseExercise } from '../hooks/navigation'
 import { workoutOf } from '../lib/stats'
 import { attempt } from '../store/ui'
@@ -22,10 +23,11 @@ import { TodaySets } from './exercise/TodaySets'
 
 const iconButton = 'tap grid place-items-center rounded-full hover:bg-surface-2'
 
-/** One exercise: log sets, records, progress chart and history. Shown in a flyout over the home list. */
+/** One exercise: log sets, records, progress chart and history. Shown in a drawer over the home list, or beside it on desktop. */
 export function ExerciseDetail() {
   const { id = '' } = useParams()
   const close = useCloseExercise()
+  const desktop = useIsDesktop()
   const ex = useExercise(id)
   const settings = useSettings()
   const today = useToday()
@@ -58,14 +60,12 @@ export function ExerciseDetail() {
   const inCurrent = (s: SetEntry) => workouts.current !== null && workoutOf(s.performedAt, workouts.starts) === workouts.current
 
   return (
-    <div>
+    // Laid out by the width it's given (a container query), not the window: one column in the phone
+    // drawer; on desktop, logging | records, chart & history, then logging | records & chart | history.
+    <div className="@container">
       <PageHeader
         title={ex.name}
-        back={
-          <button aria-label="Close" className={`${iconButton} -ml-3`} onClick={close}>
-            <XIcon />
-          </button>
-        }
+        safeTop={false}
         right={
           <>
             <button
@@ -79,16 +79,29 @@ export function ExerciseDetail() {
             <button aria-label="Edit exercise" className={`${iconButton} text-muted hover:text-fg`} onClick={() => setEditingExercise(true)}>
               <EditIcon />
             </button>
+            {/* Top right, where sheets put it. On desktop the panel is always there (pick another exercise from the list), so no ✕. */}
+            {!desktop && (
+              <button aria-label="Close" className={`${iconButton} -mr-3 text-muted hover:text-fg`} onClick={close}>
+                <XIcon />
+              </button>
+            )}
           </>
         }
       />
       <ExerciseInfo ex={ex} />
-      <GlanceCard summary={summary} kind={kind} unit={unit} step={settings.weightStep[unit]} />
-      <SetLogger key={`${ex.id}|${unit}`} ex={ex} summary={summary} settings={settings} today={today} />
-      <TodaySets sets={rawSets.filter(inCurrent)} kind={kind} unit={unit} onEdit={setEditing} />
-      <RecordsCard sets={summary.all} kind={kind} unit={unit} />
-      <ProgressCard sets={summary.all} kind={kind} unit={unit} />
-      <HistoryList starts={workouts.starts} sets={rawSets.filter((s) => !inCurrent(s))} kind={kind} unit={unit} onEdit={setEditing} />
+      {/* Columns keep the one-column order, so the phone layout is unchanged. */}
+      <div className="@3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-x-4 @6xl:grid-cols-3">
+        <div className="@3xl:row-span-2 @6xl:row-span-1">
+          <GlanceCard summary={summary} kind={kind} unit={unit} step={settings.weightStep[unit]} />
+          <SetLogger key={`${ex.id}|${unit}`} ex={ex} summary={summary} settings={settings} today={today} />
+          <TodaySets sets={rawSets.filter(inCurrent)} kind={kind} unit={unit} onEdit={setEditing} />
+        </div>
+        <div>
+          <RecordsCard sets={summary.all} kind={kind} unit={unit} />
+          <ProgressCard sets={summary.all} kind={kind} unit={unit} />
+        </div>
+        <HistoryList starts={workouts.starts} sets={rawSets.filter((s) => !inCurrent(s))} kind={kind} unit={unit} onEdit={setEditing} />
+      </div>
 
       <SetEditorSheet set={editing} settings={settings} kind={kind} onClose={() => setEditing(null)} />
       <EditExerciseSheet open={editingExercise} exercise={ex} onClose={() => setEditingExercise(false)} />

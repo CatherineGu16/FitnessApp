@@ -158,31 +158,111 @@ describe('area filter', () => {
   })
 })
 
-describe('swiping the exercise panel', () => {
-  const swipe = (el: HTMLElement, fromX: number, toX: number, dy = 0) => {
-    fireEvent.touchStart(el, { touches: [{ clientX: fromX, clientY: 300 }] })
-    fireEvent.touchEnd(el, { changedTouches: [{ clientX: toX, clientY: 300 + dy }] })
+describe('the exercise drawer', () => {
+  const drag = (el: HTMLElement, dy: number, dx = 0) => {
+    fireEvent.touchStart(el, { touches: [{ clientX: 200, clientY: 200 }] })
+    fireEvent.touchMove(el, { touches: [{ clientX: 200 + dx / 2, clientY: 200 + dy / 2 }] })
+    fireEvent.touchMove(el, { touches: [{ clientX: 200 + dx, clientY: 200 + dy }] })
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: 200 + dx, clientY: 200 + dy }] })
   }
 
-  it('closes on a swipe right, but not a swipe left, a vertical drag or a swipe inside a sheet', async () => {
+  it('drags down to close, but not for a short drag, a sideways one, or one inside a sheet', async () => {
     await history()
     render(<App />)
     fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
-    const flyout = await screen.findByRole('dialog', { name: 'Barbell Curl' })
-    const logButton = await within(flyout).findByRole('button', { name: LOG })
-    swipe(logButton, 300, 200)
-    swipe(logButton, 200, 300, 150)
+    const drawer = await screen.findByRole('dialog', { name: 'Barbell Curl' })
+    const log = await within(drawer).findByRole('button', { name: LOG })
+    drag(log, 40) // too short: it settles back
+    drag(log, 200, 300) // mostly sideways
+    drag(log, -200) // upwards
     expect(screen.getByRole('dialog', { name: 'Barbell Curl' })).toBeInTheDocument()
+    expect(drawer.style.transform).toBe('')
 
-    fireEvent.click(within(flyout).getByRole('button', { name: /^Edit 50 lb × 10/ }))
+    fireEvent.click(within(drawer).getByRole('button', { name: /^Edit 50 lb × 10/ }))
     const sheet = await screen.findByRole('dialog', { name: 'Edit set' })
-    swipe(within(sheet).getByLabelText('Reps'), 100, 250)
+    drag(within(sheet).getByLabelText('Reps'), 300)
     expect(screen.getByRole('dialog', { name: 'Barbell Curl' })).toBeInTheDocument()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
 
-    swipe(logButton, 100, 250)
+    drag(log, 300)
+    // It slides away, then closes.
+    expect(drawer.style.transform).toBe('translateY(100%)')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(window.location.hash).toBe('#/')
+  })
+  it('closes on a quick flick, and from the title bar even when scrolled down; ✕ is top right', async () => {
+    await history()
+    render(<App />)
+    fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
+    let drawer = await screen.findByRole('dialog', { name: 'Barbell Curl' })
+    await within(drawer).findByRole('button', { name: LOG })
+    const header = drawer.querySelector('header')!
+    // ✕ comes after Pin and Edit, at the right.
+    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Pin', 'Edit exercise', 'Close'])
+
+    // A slow 60 px drag isn't enough; a quick 60 px flick is.
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      const log = await within(drawer).findByRole('button', { name: LOG })
+      clock.mockReturnValue(1000)
+      fireEvent.touchStart(log, { touches: [{ clientX: 200, clientY: 200 }] })
+      fireEvent.touchMove(log, { touches: [{ clientX: 200, clientY: 260 }] })
+      clock.mockReturnValue(2000)
+      fireEvent.touchEnd(log)
+      expect(drawer.style.transform).toBe('')
+      clock.mockReturnValue(3000)
+      fireEvent.touchStart(log, { touches: [{ clientX: 200, clientY: 200 }] })
+      fireEvent.touchMove(log, { touches: [{ clientX: 200, clientY: 260 }] })
+      clock.mockReturnValue(3060)
+      fireEvent.touchEnd(log)
+    } finally {
+      clock.mockRestore()
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // Scrolled down: dragging the content scrolls it, dragging the title bar still closes.
+    fireEvent.click(screen.getByRole('link', { name: /^Barbell Curl/ }))
+    drawer = await screen.findByRole('dialog', { name: 'Barbell Curl' })
+    const scroller = drawer.querySelector('.overflow-y-auto') as HTMLElement
+    scroller.scrollTop = 300
+    drag(await within(drawer).findByRole('button', { name: LOG }), 300)
+    expect(screen.getByRole('dialog', { name: 'Barbell Curl' })).toBeInTheDocument()
+    drag(within(drawer).getByRole('heading', { name: 'Barbell Curl' }), 300)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+})
+
+describe('desktop', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 1024px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    return () => vi.unstubAllGlobals()
+  })
+
+  it('shows the list on the left and the open exercise in the right-hand panel, not a modal', async () => {
+    await history()
+    render(<App />)
+    const panel = await screen.findByRole('region', { name: 'Exercise details' })
+    expect(panel).toHaveTextContent('No exercise open')
+
+    fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
+    expect(await screen.findByRole('region', { name: 'Barbell Curl' })).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Barbell Curl' })).findByRole('button', { name: LOG })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // The list stays usable beside it, with the open exercise highlighted.
+    expect(screen.getByRole('link', { name: /^Barbell Curl/ })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByRole('link', { name: /^Back Squat/ }))
+    expect(await screen.findByRole('region', { name: 'Back Squat' })).toBeInTheDocument()
+
+    // The panel is always there, so it has no ✕; going back to the list empties it.
+    const squat = screen.getByRole('region', { name: 'Back Squat' })
+    expect(await within(squat).findByRole('button', { name: 'Edit exercise' })).toBeInTheDocument()
+    expect(within(squat).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+    await go('#/')
+    expect(await screen.findByRole('region', { name: 'Exercise details' })).toHaveTextContent('No exercise open')
   })
 })
 

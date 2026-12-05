@@ -4,11 +4,12 @@ import { EditExerciseSheet } from '../components/EditExerciseSheet'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { ExerciseRow } from '../components/ExerciseRow'
 import { GearIcon, PlusIcon } from '../components/Icons'
-import { Flyout, PageHeader, SyncPill } from '../components/ui'
+import { Drawer, PageHeader, SyncPill } from '../components/ui'
 import { AREA_BY_KEY, SPLIT_BY_KEY, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { AreaKey, Exercise } from '../db/types'
 import { useAllSets, useExercises, useSettings, useSummaries } from '../hooks/data'
 import { useHorizontalSwipe } from '../hooks/gestures'
+import { useIsDesktop } from '../hooks/media'
 import { useCloseExercise } from '../hooks/navigation'
 import { formatDate, formatDaysAgo, formatTime } from '../lib/format'
 import { doneByGroup, recentByWorkout, untried } from '../lib/history'
@@ -31,12 +32,14 @@ interface Section {
  * Upper/Lower, Arnold) narrow the list to one training day: "Recents" lists everything by when it was
  * last done, under that workout's date and start time; a chip shows
  * that group by body area, plus its exercises you haven't tried. Tapping a row, or picking any
- * exercise from search, opens its details in a flyout over this list.
+ * exercise from search, opens it: in a drawer from the bottom on phones and tablets, in the right-hand
+ * panel on desktop (the list stays on the left).
  */
 export function HomeScreen() {
   const navigate = useNavigate()
   const { id } = useParams()
   const close = useCloseExercise()
+  const desktop = useIsDesktop()
   const exercises = useExercises()
   const sets = useAllSets()
   const settings = useSettings()
@@ -108,103 +111,128 @@ export function HomeScreen() {
     })
   const defaultSubGroup = split.key === 'bodyPart' && group ? AREA_BY_KEY[group.key as AreaKey].subGroups[0] : undefined
 
+  const label = exercises.find((e) => e.id === id)?.name ?? 'Exercise'
+
   return (
-    // The header (title, search, chips) stays put; only the exercise list below it scrolls.
-    <div className="flex h-full flex-col px-4 lg:mx-auto lg:max-w-2xl">
-      <PageHeader
-        title="Exercises"
-        right={
-          <>
-            <SyncPill />
-            <button aria-label="Add exercise" className={headerButton} onClick={() => setAdding(true)}>
-              <PlusIcon />
-            </button>
-            <Link to="/settings" aria-label="Settings" className={`${headerButton} -mr-3`}>
-              <GearIcon />
-            </Link>
-          </>
-        }
-      >
-        <ExercisePicker exercises={exercises} onPick={open} />
-        {/* The chips for the split chosen in Settings; they scroll sideways when they don't fit. */}
-        <div
-          ref={chipRowRef}
-          role="radiogroup"
-          aria-label="Show"
-          className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1"
+    <div className="flex h-full">
+      {/* The list. Its header (title, search, chips) stays put; only the rows below it scroll. On desktop it's the left column. */}
+      <div className="flex h-full w-full min-w-0 flex-col px-4 lg:w-[28rem] lg:shrink-0 lg:border-r lg:border-line xl:w-[32rem]">
+        <PageHeader
+          title="Exercises"
+          right={
+            <>
+              <SyncPill />
+              <button aria-label="Add exercise" className={headerButton} onClick={() => setAdding(true)}>
+                <PlusIcon />
+              </button>
+              <Link to="/settings" aria-label="Settings" className={`${headerButton} -mr-3`}>
+                <GearIcon />
+              </Link>
+            </>
+          }
         >
-          {chips.map((c, i) => (
-            <button
-              key={c.label}
-              role="radio"
-              aria-checked={(group?.key ?? null) === c.key}
-              onClick={() => selectChip(i)}
-              className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold transition-colors ${
-                (group?.key ?? null) === c.key ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:bg-line hover:text-fg'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
+          <ExercisePicker exercises={exercises} onPick={open} />
+          {/* The chips for the split chosen in Settings; they scroll sideways when they don't fit. */}
+          <div
+            ref={chipRowRef}
+            role="radiogroup"
+            aria-label="Show"
+            className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1"
+          >
+            {chips.map((c, i) => (
+              <button
+                key={c.label}
+                role="radio"
+                aria-checked={(group?.key ?? null) === c.key}
+                onClick={() => selectChip(i)}
+                className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold transition-colors ${
+                  (group?.key ?? null) === c.key ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:bg-line hover:text-fg'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </PageHeader>
+
+        {/* Swipe the list sideways to move between chips; vertical drags just scroll it. */}
+        <div
+          ref={listRef}
+          {...swipe}
+          className="-mx-4 min-h-0 flex-1 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        >
+          <div
+            key={`${split.key}:${group?.key ?? 'all'}`}
+            className={enterFrom === 'right' ? 'slide-from-right' : enterFrom === 'left' ? 'slide-from-left' : ''}
+          >
+            {pinned.length > 0 && (
+              <section aria-label="Pinned" className="mb-4">
+                <h2 className="mb-2 label text-gold">Pinned</h2>
+                <div className="card overflow-hidden">{rows(pinned)}</div>
+              </section>
+            )}
+
+            {/* Pinned exercises are listed once, above; a section of only pinned ones is left out. */}
+            {sections.map((s) => (
+              <section key={s.key} aria-label={s.label} className="mb-4">
+                <h2 className="mb-2 flex items-baseline justify-between label text-label">
+                  <span>{s.label}</span>
+                  <span className="font-normal normal-case tracking-normal tabular-nums">{s.aside}</span>
+                </h2>
+                <div className="card overflow-hidden">{rows(s.exercises, s.label)}</div>
+              </section>
+            ))}
+
+            {untriedRows.length > 0 && (
+              <section aria-label="Not tried yet" className="mb-4">
+                <h2 className="mb-2 label text-label">Not tried yet</h2>
+                {/* Under a body-part chip the group is already chosen, so rows don't repeat it. */}
+                <div className="card overflow-hidden">{rows(untriedRows, split.key === 'bodyPart' ? group?.label : undefined)}</div>
+              </section>
+            )}
+
+            {!group && view.sections.length === 0 && (
+              // First run: nothing logged yet, so offer a way in rather than an empty page.
+              <section aria-label="Browse" className="card p-4 text-center">
+                <p className="font-semibold">No workouts yet</p>
+                <p className="mt-1 text-sm text-muted">Search above, or pick a body part to browse its exercises.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {split.groups.map((g) => (
+                    <button key={g.key} className="btn-ghost min-h-12" onClick={() => selectChip(chips.findIndex((c) => c.key === g.key))}>
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         </div>
-      </PageHeader>
 
-      {/* Swipe the list sideways to move between chips; vertical drags just scroll it. */}
-      <div
-        ref={listRef}
-        {...swipe}
-        className="-mx-4 min-h-0 flex-1 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      >
-        <div key={`${split.key}:${group?.key ?? 'all'}`} className={enterFrom === 'right' ? 'slide-from-right' : enterFrom === 'left' ? 'slide-from-left' : ''}>
-          {pinned.length > 0 && (
-            <section aria-label="Pinned" className="mb-4">
-              <h2 className="mb-2 label text-gold">Pinned</h2>
-              <div className="card overflow-hidden">{rows(pinned)}</div>
-            </section>
-          )}
-
-          {/* Pinned exercises are listed once, above; a section of only pinned ones is left out. */}
-          {sections.map((s) => (
-            <section key={s.key} aria-label={s.label} className="mb-4">
-              <h2 className="mb-2 flex items-baseline justify-between label text-label">
-                <span>{s.label}</span>
-                <span className="font-normal normal-case tracking-normal tabular-nums">{s.aside}</span>
-              </h2>
-              <div className="card overflow-hidden">{rows(s.exercises, s.label)}</div>
-            </section>
-          ))}
-
-          {untriedRows.length > 0 && (
-            <section aria-label="Not tried yet" className="mb-4">
-              <h2 className="mb-2 label text-label">Not tried yet</h2>
-              {/* Under a body-part chip the group is already chosen, so rows don't repeat it. */}
-              <div className="card overflow-hidden">{rows(untriedRows, split.key === 'bodyPart' ? group?.label : undefined)}</div>
-            </section>
-          )}
-
-          {!group && view.sections.length === 0 && (
-            // First run: nothing logged yet, so offer a way in rather than an empty page.
-            <section aria-label="Browse" className="card p-4 text-center">
-              <p className="font-semibold">No workouts yet</p>
-              <p className="mt-1 text-sm text-muted">Search above, or pick a body part to browse its exercises.</p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {split.groups.map((g) => (
-                  <button key={g.key} className="btn-ghost min-h-12" onClick={() => selectChip(chips.findIndex((c) => c.key === g.key))}>
-                    {g.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-        </div>
+        <EditExerciseSheet open={adding} onClose={() => setAdding(false)} defaultSubGroup={defaultSubGroup} />
       </div>
 
-      <EditExerciseSheet open={adding} onClose={() => setAdding(false)} defaultSubGroup={defaultSubGroup} />
-      {id && (
-        <Flyout label={exercises.find((e) => e.id === id)?.name ?? 'Exercise'} onClose={close}>
-          <Outlet />
-        </Flyout>
+      {desktop ? (
+        // Desktop: the right-hand side is the exercise panel, always there.
+        <section aria-label={id ? label : 'Exercise details'} className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-4">
+          {id ? (
+            <div key={id} className="fade-in mx-auto max-w-[96rem]">
+              <Outlet />
+            </div>
+          ) : (
+            <div className="grid h-full place-items-center text-center text-muted">
+              <div>
+                <p className="font-semibold text-fg">No exercise open</p>
+                <p className="mt-1 text-sm">Pick one from the list, or search, to see it and log sets here.</p>
+              </div>
+            </div>
+          )}
+        </section>
+      ) : (
+        id && (
+          <Drawer label={label} onClose={close}>
+            <Outlet />
+          </Drawer>
+        )
       )}
     </div>
   )

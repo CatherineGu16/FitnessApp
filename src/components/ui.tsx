@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { usePendingCount } from '../hooks/data'
-import { useHorizontalSwipe } from '../hooks/gestures'
+import { prefersReducedMotion } from '../hooks/media'
 import { formatRelative } from '../lib/format'
 import { useSync } from '../sync/engine'
 import { useToasts } from '../store/ui'
@@ -209,7 +209,7 @@ function readVisibleArea(): CSSProperties {
 const FooterSlot = createContext<HTMLElement | null>(null)
 
 /**
- * Keeps its content (Save, Log set…) pinned to the bottom of the surrounding Sheet or Flyout while
+ * Keeps its content (Save, Log set…) pinned to the bottom of the surrounding Sheet or Drawer while
  * the rest scrolls. Outside one it just renders in place.
  */
 export function PinnedFooter({ children }: { children: ReactNode }) {
@@ -261,37 +261,110 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
+/** How long the drawer takes to slide away, and the curve it uses both ways (iOS's sheet curve). */
+const DRAWER_CLOSE_MS = 280
+const DRAWER_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
+
 /**
- * Panel that slides in from the right over the page: full screen on phones, a drawer on wider screens.
- * Swiping right anywhere on it closes it (the ✕ is a reach at the top).
+ * Drawer that slides up from the bottom over the page, leaving a sliver of the list showing above
+ * it. It closes with ✕, Escape, a tap on the dimmed list, or by dragging or flicking it down (from
+ * the handle or title bar, or anywhere once scrolled to the top); it slides away rather than vanishing. Used on phones and tablets; on desktop the
+ * exercise sits in a side panel instead.
  */
-export function Flyout({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Drawer({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const area = useVisibleArea()
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
-  const swipe = useHorizontalSwipe((dir) => dir === 'right' && onClose())
-  // A sheet opened from the panel (edit set, edit exercise) sits inside it in React's tree, so its touches
-  // bubble here too; only swipes on the panel itself close it.
-  const onTouchStart = (e: TouchEvent) => {
-    if ((e.target as Element).closest('[role="dialog"]') === e.currentTarget) swipe.onTouchStart(e)
-    else swipe.onTouchCancel()
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const drag = useRef<{ x: number; y: number; t: number; dy: number; active: boolean } | null>(null)
+
+  /** Slide away (from wherever a drag left it), then really close. */
+  const close = () => {
+    if (closing.current !== undefined) return
+    const panel = panelRef.current
+    const backdrop = backdropRef.current
+    if (!panel || !backdrop || prefersReducedMotion()) return onClose()
+    panel.style.transition = `transform ${DRAWER_CLOSE_MS}ms ${DRAWER_EASE}`
+    panel.style.transform = 'translateY(100%)'
+    backdrop.style.transition = `background-color ${DRAWER_CLOSE_MS}ms ease-out`
+    backdrop.style.backgroundColor = 'transparent'
+    closing.current = setTimeout(onClose, DRAWER_CLOSE_MS)
   }
+  const closeRef = useRef(close)
+  closeRef.current = close
+  useEffect(() => () => clearTimeout(closing.current), [])
   useEffect(() => {
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [onClose])
+  }, [])
+
+  // Drag down to close: from the grab handle or the title bar at any time, elsewhere only with the
+  // content scrolled to the top (so it never fights scrolling). Only on the drawer itself: a sheet
+  // opened from it sits inside it in React's tree, so its touches bubble here too.
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0]
+    const target = e.target as Element
+    const onPanel = target.closest('[role="dialog"]') === e.currentTarget
+    const fromTop = !!target.closest('header, [data-grabber]') || (scrollRef.current?.scrollTop ?? 0) <= 0
+    drag.current = onPanel && fromTop && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now(), dy: 0, active: false } : null
+  }
+  const onTouchMove = (e: TouchEvent) => {
+    const d = drag.current
+    const panel = panelRef.current
+    if (!d || !panel) return
+    const t = e.touches[0]
+    const dx = t.clientX - d.x
+    d.dy = t.clientY - d.y
+    if (!d.active) {
+      // Decide once: a clear downward drag moves the drawer; anything else is left to scrolling.
+      if (d.dy > 10 && d.dy > 1.5 * Math.abs(dx)) d.active = true
+      else if (Math.abs(dx) > 10 || d.dy < -10) drag.current = null
+      if (!d.active) return
+    }
+    panel.style.transition = 'none'
+    panel.style.transform = `translateY(${Math.max(0, d.dy)}px)`
+  }
+  const onTouchEnd = () => {
+    const d = drag.current
+    const panel = panelRef.current
+    drag.current = null
+    if (!d?.active || !panel) return
+    // A quarter of the drawer's height is far enough, kept between 80 and 140 px.
+    // A quick flick closes it too, even a short one.
+    const flick = d.dy > 50 && d.dy / Math.max(1, Date.now() - d.t) > 0.5
+    if (flick || d.dy > Math.max(80, Math.min(140, panel.offsetHeight * 0.25))) return close()
+    // Not far enough: settle back.
+    panel.style.transition = `transform 220ms ${DRAWER_EASE}`
+    panel.style.transform = ''
+  }
+
   return (
-    <div className="fixed inset-x-0 z-50 flex justify-end bg-black/60" style={area} onClick={onClose}>
+    <div
+      ref={backdropRef}
+      className="fade-in fixed inset-x-0 z-50 flex flex-col bg-black/60 pt-[max(0.75rem,env(safe-area-inset-top))]"
+      style={area}
+      onClick={close}
+    >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="flyout-in flex h-full w-full touch-pan-y flex-col border-line bg-bg sm:max-w-lg sm:border-l [&:has(>[data-footer]:empty)]:pb-[env(safe-area-inset-bottom)]"
+        className="drawer-in flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-t-3xl border-t border-line bg-bg sm:mx-auto sm:max-w-2xl sm:border-x [&:has(>[data-footer]:empty)]:pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
-        {...swipe}
         onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        {/* Grab handle: says "this drags down". */}
+        <div aria-hidden data-grabber className="flex h-5 shrink-0 items-center justify-center">
+          <div className="h-1.5 w-10 rounded-full bg-line" />
+        </div>
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
           <FooterSlot.Provider value={slot}>{children}</FooterSlot.Provider>
         </div>
         <FooterBar slotRef={setSlot} className="bg-bg" />
@@ -380,10 +453,25 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   )
 }
 
-/** Sticky page header. `children` render below the title row and stay pinned with it (e.g. a search bar). */
-export function PageHeader({ title, back, right, children }: { title: string; back?: ReactNode; right?: ReactNode; children?: ReactNode }) {
+/**
+ * Sticky page header. `children` render below the title row and stay pinned with it (e.g. a search
+ * bar). `safeTop` clears the iPhone status bar; turn it off inside a drawer or panel that already does.
+ */
+export function PageHeader({
+  title,
+  back,
+  right,
+  safeTop = true,
+  children,
+}: {
+  title: string
+  back?: ReactNode
+  right?: ReactNode
+  safeTop?: boolean
+  children?: ReactNode
+}) {
   return (
-    <header className="pt-safe sticky top-0 z-20 -mx-4 mb-3 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur">
+    <header className={`sticky top-0 z-20 -mx-4 mb-3 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur ${safeTop ? 'pt-safe' : ''}`}>
       <div className="flex items-center gap-2">
         {back}
         <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{title}</h1>
