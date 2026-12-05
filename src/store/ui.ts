@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import type { SplitKey } from '../db/taxonomy'
 
 export type Theme = 'dark' | 'light'
+export type HoldMode = 'manual' | 'timer'
 
 interface UIState {
   /** Device-local view preferences (not synced). */
@@ -11,10 +12,13 @@ interface UIState {
   /** Home list view: which workout split, and one of its groups (null = all). */
   split: SplitKey
   group: string | null
+  /** How timed holds are logged: typed in, or with the Start/Stop timer. */
+  holdMode: HoldMode
   toggleCollapsed: (key: string) => void
   setTheme: (t: Theme) => void
   setSplit: (split: SplitKey) => void
   setGroup: (group: string | null) => void
+  setHoldMode: (mode: HoldMode) => void
 }
 
 export const useUI = create<UIState>()(
@@ -24,11 +28,13 @@ export const useUI = create<UIState>()(
       theme: 'dark',
       split: 'bodyPart',
       group: null,
+      holdMode: 'manual',
       toggleCollapsed: (key) => set((s) => ({ collapsed: { ...s.collapsed, [key]: !s.collapsed[key] } })),
       setTheme: (theme) => set({ theme }),
       // Groups differ per split, so switching split shows all of it.
       setSplit: (split) => set({ split, group: null }),
       setGroup: (group) => set({ group }),
+      setHoldMode: (holdMode) => set({ holdMode }),
     }),
     {
       name: 'ui',

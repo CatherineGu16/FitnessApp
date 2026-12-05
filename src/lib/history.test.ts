@@ -22,7 +22,7 @@ describe('doneByGroup', () => {
       ['Arms', 12],
       ['Legs', 30],
     ])
-    expect(areas[1].exercises.map((e) => e.name)).toEqual(['Tricep Pushdown', 'Barbell Curl'])
+    expect(areas[1].exercises.map((e) => e.name)).toEqual(['Triceps Pushdown', 'Barbell Curl'])
     // Legs merges quads/hamstrings/glutes/adductors/calves
     expect(areas[2].exercises.map((e) => e.name)).toEqual(['Back Squat', 'Leg Press'])
   })
@@ -30,7 +30,7 @@ describe('doneByGroup', () => {
   it('groups by push/pull/legs using the movement tag', () => {
     const ppl = doneByGroup(SEED_EXERCISES, groups('ppl'), seen)
     expect(ppl.map((g) => [g.label, g.exercises.map((e) => e.name)])).toEqual([
-      ['Push', ['Tricep Pushdown', 'Bench Press']],
+      ['Push', ['Triceps Pushdown', 'Bench Press']],
       ['Pull', ['Barbell Curl']],
       ['Legs', ['Back Squat', 'Leg Press']],
     ])
@@ -74,6 +74,6 @@ describe('formatSetList', () => {
 
   it('writes assisted sets as assistance and timed sets as durations', () => {
     expect(formatSetList([{ weight: 40, reps: 8 }, { weight: 40, reps: 7 }, { weight: 0, reps: 3 }], 'lb', 'assisted')).toBe('40 lb assist × 8, 7 · BW × 3')
-    expect(formatSetList([{ weight: 0, reps: 45 }, { weight: 0, reps: 75 }], 'lb', 'time')).toBe('45s, 1:15')
+    expect(formatSetList([{ weight: 0, reps: 45 }, { weight: 0, reps: 75 }], 'lb', 'time')).toBe('0:45, 1:15')
   })
 })

@@ -21,8 +21,13 @@ const BW = { kind: 'bodyweight' as const }
 /*
  * Built-in library: typical LA Fitness equipment (Life Fitness pin-stack machines, Hammer Strength
  * Iso-Lateral plate-loaded machines, cable stations, Smith machine) plus common free-weight,
- * kettlebell and bodyweight exercises. Machines use their placard names; combination machines are
- * one exercise per movement. Never change an existing id: sets reference it.
+ * kettlebell and bodyweight exercises. Combination machines are one exercise per movement.
+ *
+ * Naming: where a movement comes in several kinds of equipment, each version leads with its
+ * equipment ("Cable Overhead Triceps Extension", "Dumbbell …", "Machine …"), except the barbell
+ * classic, which keeps the usual name (Bench Press, Skull Crusher, Preacher Curl). Placard and
+ * older names stay as aliases. Never change an existing id: sets reference it (a renamed
+ * exercise pins its old id).
  */
 // prettier-ignore
 const ROWS: SeedRow[] = [
@@ -37,8 +42,8 @@ const ROWS: SeedRow[] = [
   ['Dumbbell Pullover', 'chest', 'push', 'dumbbell', ['pecs', 'lats'], ['serratus', 'triceps', 'teresMajor'], { aliases: ['db pullover'] }],
   ['Cable Crossover', 'chest', 'push', 'cable', ['pecs'], ['pecUpper', 'frontDelt'], { aliases: ['cable fly'] }],
   ['Low-to-High Cable Fly', 'chest', 'push', 'cable', ['pecUpper'], ['frontDelt', 'pecs'], { aliases: ['low cable fly', 'upper chest fly'] }],
-  ['Chest Press', 'chest', 'push', 'machine', ['pecs'], ['frontDelt', 'triceps'], { id: 'seed:machine-chest-press', aliases: ['machine chest press', 'seated chest press'] }],
-  ['Incline Chest Press', 'chest', 'push', 'machine', ['pecUpper'], ['frontDelt', 'triceps'], { aliases: ['incline machine press'] }],
+  ['Machine Chest Press', 'chest', 'push', 'machine', ['pecs'], ['frontDelt', 'triceps'], { id: 'seed:machine-chest-press', aliases: ['chest press', 'seated chest press'] }],
+  ['Machine Incline Chest Press', 'chest', 'push', 'machine', ['pecUpper'], ['frontDelt', 'triceps'], { id: 'seed:incline-chest-press', aliases: ['incline chest press', 'incline machine press'] }],
   ['Pectoral Fly', 'chest', 'push', 'machine', ['pecs'], ['pecUpper', 'frontDelt'], { aliases: ['pec deck', 'pec fly', 'butterfly', 'pectoral fly rear deltoid'] }],
   ['Iso-Lateral Chest Press', 'chest', 'push', 'plateLoaded', ['pecs'], ['frontDelt', 'triceps'], { aliases: ['hammer strength chest press', 'plate loaded chest press'] }],
   ['Iso-Lateral Incline Press', 'chest', 'push', 'plateLoaded', ['pecUpper'], ['frontDelt', 'triceps'], { aliases: ['hammer strength incline press'] }],
@@ -64,19 +69,19 @@ const ROWS: SeedRow[] = [
   ['Lat Pulldown', 'back', 'pull', 'cable', ['lats'], ['biceps', 'teresMajor', 'rhomboids', 'rearDelt'], { aliases: ['pulldown', 'wide grip pulldown'] }],
   ['Iso-Lateral Front Lat Pulldown', 'back', 'pull', 'plateLoaded', ['lats'], ['biceps', 'teresMajor', 'rhomboids'], { aliases: ['hammer strength pulldown', 'plate loaded pulldown'] }],
   ['Straight-Arm Pulldown', 'back', 'pull', 'cable', ['lats'], ['teresMajor', 'rearDelt', 'triceps'], { aliases: ['straight arm pushdown', 'lat pushdown'] }],
-  ['Pullover', 'back', 'pull', 'machine', ['lats'], ['pecs', 'teresMajor', 'serratus'], { aliases: ['pullover machine'] }],
+  ['Machine Pullover', 'back', 'pull', 'machine', ['lats'], ['pecs', 'teresMajor', 'serratus'], { id: 'seed:pullover', aliases: ['pullover', 'pullover machine'] }],
   ['Barbell Row', 'back', 'pull', 'barbell', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps', 'erectors'], { aliases: ['bent over row', 'bb row'] }],
   ['Pendlay Row', 'back', 'pull', 'barbell', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps', 'erectors']],
   ['Dumbbell Row', 'back', 'pull', 'dumbbell', ['lats'], ['rhomboids', 'trapsMid', 'rearDelt', 'biceps'], { aliases: ['one arm row', 'db row'] }],
   ['T-Bar Row', 'back', 'pull', 'barbell', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps', 'erectors'], { aliases: ['landmine row'] }],
-  ['Seated Cable Row', 'back', 'pull', 'cable', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps'], { aliases: ['cable row'] }],
-  ['Single-Arm Cable Row', 'back', 'pull', 'cable', ['lats'], ['trapsMid', 'rhomboids', 'biceps', 'rearDelt'], { aliases: ['one arm cable row'] }],
-  ['Seated Row', 'back', 'pull', 'machine', ['trapsMid', 'lats'], ['rhomboids', 'rearDelt', 'biceps'], { aliases: ['seated row machine', 'chest supported row'] }],
+  ['Cable Seated Row', 'back', 'pull', 'cable', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps'], { id: 'seed:seated-cable-row', aliases: ['seated cable row', 'cable row'] }],
+  ['Cable Single-Arm Row', 'back', 'pull', 'cable', ['lats'], ['trapsMid', 'rhomboids', 'biceps', 'rearDelt'], { id: 'seed:single-arm-cable-row', aliases: ['single-arm cable row', 'one arm cable row'] }],
+  ['Machine Seated Row', 'back', 'pull', 'machine', ['trapsMid', 'lats'], ['rhomboids', 'rearDelt', 'biceps'], { id: 'seed:seated-row', aliases: ['seated row', 'seated row machine', 'chest supported row'] }],
   ['Iso-Lateral Row', 'back', 'pull', 'plateLoaded', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps'], { aliases: ['hammer strength row'] }],
   ['Iso-Lateral High Row', 'back', 'pull', 'plateLoaded', ['lats'], ['trapsMid', 'rhomboids', 'teresMajor', 'biceps'], { aliases: ['hammer strength high row'] }],
   ['Iso-Lateral Low Row', 'back', 'pull', 'plateLoaded', ['lats', 'trapsMid'], ['rhomboids', 'rearDelt', 'biceps'], { aliases: ['hammer strength low row'] }],
   ['45° Back Extension', 'back', 'pull', 'bodyweight', ['erectors'], ['gluteMax', 'hamstrings'], { ...BW, id: 'seed:back-extension', aliases: ['back extension', 'hyperextension', 'roman chair'] }],
-  ['Back Extension', 'back', 'pull', 'machine', ['erectors'], ['gluteMax', 'hamstrings'], { id: 'seed:back-extension-machine', aliases: ['back extension machine', 'lower back machine', 'abdominal back extension'] }],
+  ['Machine Back Extension', 'back', 'pull', 'machine', ['erectors'], ['gluteMax', 'hamstrings'], { id: 'seed:back-extension-machine', aliases: ['back extension machine', 'lower back machine', 'abdominal back extension'] }],
   ['Superman', 'back', 'pull', 'bodyweight', ['erectors'], ['gluteMax', 'hamstrings', 'trapsMid'], BW],
 
   // ---------- Shoulders ----------
@@ -85,19 +90,21 @@ const ROWS: SeedRow[] = [
   ['Dumbbell Shoulder Press', 'shoulders', 'push', 'dumbbell', ['frontDelt'], ['sideDelt', 'triceps', 'trapsUpper'], { aliases: ['db shoulder press', 'seated press'] }],
   ['Arnold Press', 'shoulders', 'push', 'dumbbell', ['frontDelt'], ['sideDelt', 'triceps']],
   ['Landmine Press', 'shoulders', 'push', 'barbell', ['frontDelt', 'pecUpper'], ['triceps', 'serratus']],
-  ['Shoulder Press', 'shoulders', 'push', 'machine', ['frontDelt'], ['sideDelt', 'triceps'], { aliases: ['shoulder press machine'] }],
+  ['Machine Shoulder Press', 'shoulders', 'push', 'machine', ['frontDelt'], ['sideDelt', 'triceps'], { id: 'seed:shoulder-press', aliases: ['shoulder press', 'shoulder press machine'] }],
   ['Iso-Lateral Shoulder Press', 'shoulders', 'push', 'plateLoaded', ['frontDelt'], ['sideDelt', 'triceps'], { aliases: ['hammer strength shoulder press'] }],
   ['Smith Machine Shoulder Press', 'shoulders', 'push', 'smith', ['frontDelt'], ['sideDelt', 'triceps'], { aliases: ['smith shoulder press'] }],
   ['Pike Push-Up', 'shoulders', 'push', 'bodyweight', ['frontDelt'], ['triceps', 'trapsUpper', 'pecUpper'], { ...BW, aliases: ['pike pushup'] }],
-  ['Lateral Raise', 'shoulders', 'push', 'dumbbell', ['sideDelt'], ['frontDelt', 'trapsUpper'], { aliases: ['side raise', 'side lateral'] }],
-  ['Lateral Raise Machine', 'shoulders', 'push', 'machine', ['sideDelt'], ['trapsUpper'], { aliases: ['machine lateral raise'] }],
+  ['Dumbbell Lateral Raise', 'shoulders', 'push', 'dumbbell', ['sideDelt'], ['frontDelt', 'trapsUpper'], { id: 'seed:lateral-raise', aliases: ['lateral raise', 'side raise', 'side lateral'] }],
+  ['Machine Lateral Raise', 'shoulders', 'push', 'machine', ['sideDelt'], ['trapsUpper'], { id: 'seed:lateral-raise-machine', aliases: ['lateral raise machine'] }],
   ['Cable Lateral Raise', 'shoulders', 'push', 'cable', ['sideDelt'], ['trapsUpper']],
-  ['Front Raise', 'shoulders', 'push', 'dumbbell', ['frontDelt'], ['sideDelt', 'pecUpper']],
-  ['Rear Delt Fly', 'shoulders', 'pull', 'dumbbell', ['rearDelt'], ['trapsMid', 'rhomboids'], { aliases: ['reverse fly', 'bent over fly'] }],
-  ['Rear Deltoid', 'shoulders', 'pull', 'machine', ['rearDelt'], ['trapsMid', 'rhomboids'], { aliases: ['reverse pec deck', 'rear delt machine', 'pectoral fly rear deltoid'] }],
+  ['Dumbbell Front Raise', 'shoulders', 'push', 'dumbbell', ['frontDelt'], ['sideDelt', 'pecUpper'], { id: 'seed:front-raise', aliases: ['front raise'] }],
+  ['Cable Front Raise', 'shoulders', 'push', 'cable', ['frontDelt'], ['sideDelt', 'pecUpper']],
+  ['Dumbbell Rear Delt Fly', 'shoulders', 'pull', 'dumbbell', ['rearDelt'], ['trapsMid', 'rhomboids'], { id: 'seed:rear-delt-fly', aliases: ['rear delt fly', 'reverse fly', 'bent over fly'] }],
+  ['Machine Rear Delt Fly', 'shoulders', 'pull', 'machine', ['rearDelt'], ['trapsMid', 'rhomboids'], { id: 'seed:rear-deltoid', aliases: ['rear deltoid', 'reverse pec deck', 'rear delt machine', 'pectoral fly rear deltoid'] }],
   ['Cable Rear Delt Fly', 'shoulders', 'pull', 'cable', ['rearDelt'], ['trapsMid', 'rhomboids'], { aliases: ['cable reverse fly'] }],
   ['Face Pull', 'shoulders', 'pull', 'cable', ['rearDelt'], ['trapsMid', 'rhomboids', 'rotatorCuff']],
-  ['Upright Row', 'shoulders', 'pull', 'barbell', ['sideDelt', 'trapsUpper'], ['frontDelt', 'biceps']],
+  ['Upright Row', 'shoulders', 'pull', 'barbell', ['sideDelt', 'trapsUpper'], ['frontDelt', 'biceps'], { aliases: ['barbell upright row'] }],
+  ['Cable Upright Row', 'shoulders', 'pull', 'cable', ['sideDelt', 'trapsUpper'], ['frontDelt', 'biceps']],
   ['Shrug', 'shoulders', 'pull', 'barbell', ['trapsUpper'], ['forearmFlexors'], { aliases: ['barbell shrug', 'traps'] }],
   ['Dumbbell Shrug', 'shoulders', 'pull', 'dumbbell', ['trapsUpper'], ['forearmFlexors'], { aliases: ['db shrug'] }],
 
@@ -105,22 +112,28 @@ const ROWS: SeedRow[] = [
   ['Barbell Curl', 'arms', 'pull', 'barbell', ['biceps'], ['brachialis', 'brachioradialis'], { aliases: ['bicep curl', 'bb curl'] }],
   ['EZ-Bar Curl', 'arms', 'pull', 'barbell', ['biceps'], ['brachialis', 'brachioradialis'], { aliases: ['ez curl'] }],
   ['Dumbbell Curl', 'arms', 'pull', 'dumbbell', ['biceps'], ['brachialis', 'brachioradialis'], { aliases: ['bicep curl', 'db curl'] }],
-  ['Hammer Curl', 'arms', 'pull', 'dumbbell', ['brachialis', 'brachioradialis'], ['biceps']],
+  ['Dumbbell Hammer Curl', 'arms', 'pull', 'dumbbell', ['brachialis', 'brachioradialis'], ['biceps'], { id: 'seed:hammer-curl', aliases: ['hammer curl'] }],
+  ['Cable Hammer Curl', 'arms', 'pull', 'cable', ['brachialis', 'brachioradialis'], ['biceps'], { aliases: ['rope hammer curl', 'rope curl'] }],
   ['Incline Dumbbell Curl', 'arms', 'pull', 'dumbbell', ['biceps'], ['brachialis'], { aliases: ['incline curl'] }],
   ['Concentration Curl', 'arms', 'pull', 'dumbbell', ['biceps'], ['brachialis']],
-  ['Preacher Curl', 'arms', 'pull', 'barbell', ['biceps'], ['brachialis']],
+  ['Preacher Curl', 'arms', 'pull', 'barbell', ['biceps'], ['brachialis'], { aliases: ['ez-bar preacher curl', 'barbell preacher curl'] }],
+  ['Dumbbell Preacher Curl', 'arms', 'pull', 'dumbbell', ['biceps'], ['brachialis'], { aliases: ['single-arm preacher curl'] }],
+  ['Machine Preacher Curl', 'arms', 'pull', 'machine', ['biceps'], ['brachialis'], { aliases: ['preacher curl machine'] }],
   ['Hammer Preacher Curl', 'arms', 'pull', 'dumbbell', ['brachialis'], ['biceps', 'brachioradialis']],
   ['Cable Curl', 'arms', 'pull', 'cable', ['biceps'], ['brachialis', 'brachioradialis']],
-  ['Biceps Curl', 'arms', 'pull', 'machine', ['biceps'], ['brachialis'], { aliases: ['machine curl', 'biceps triceps machine'] }],
+  ['Machine Biceps Curl', 'arms', 'pull', 'machine', ['biceps'], ['brachialis'], { id: 'seed:biceps-curl', aliases: ['biceps curl', 'machine curl', 'biceps triceps machine'] }],
   ['Wrist Curl', 'arms', 'pull', 'dumbbell', ['forearmFlexors'], []],
   ['Reverse Wrist Curl', 'arms', 'pull', 'dumbbell', ['forearmExtensors'], ['brachioradialis']],
-  ['Tricep Pushdown', 'arms', 'push', 'cable', ['triceps'], [], { aliases: ['triceps pushdown', 'rope pushdown', 'cable pushdown'] }],
-  ['Rope Overhead Triceps Extension', 'arms', 'push', 'cable', ['triceps'], [], { aliases: ['cable overhead extension'] }],
-  ['Overhead Tricep Extension', 'arms', 'push', 'dumbbell', ['triceps'], [], { aliases: ['french press'] }],
-  ['Skull Crusher', 'arms', 'push', 'barbell', ['triceps'], [], { aliases: ['lying tricep extension'] }],
-  ['Triceps Kickback', 'arms', 'push', 'dumbbell', ['triceps'], ['rearDelt'], { aliases: ['tricep kickback'] }],
+  ['Triceps Pushdown', 'arms', 'push', 'cable', ['triceps'], [], { id: 'seed:tricep-pushdown', aliases: ['tricep pushdown', 'rope pushdown', 'cable pushdown'] }],
+  ['Cable Overhead Triceps Extension', 'arms', 'push', 'cable', ['triceps'], [], { id: 'seed:rope-overhead-triceps-extension', aliases: ['rope overhead triceps extension', 'cable overhead extension'] }],
+  ['Dumbbell Overhead Triceps Extension', 'arms', 'push', 'dumbbell', ['triceps'], [], { id: 'seed:overhead-tricep-extension', aliases: ['overhead tricep extension', 'french press'] }],
+  ['EZ-Bar Overhead Triceps Extension', 'arms', 'push', 'barbell', ['triceps'], [], { aliases: ['barbell overhead extension', 'seated french press'] }],
+  ['Skull Crusher', 'arms', 'push', 'barbell', ['triceps'], [], { aliases: ['lying tricep extension', 'ez-bar skull crusher'] }],
+  ['Dumbbell Skull Crusher', 'arms', 'push', 'dumbbell', ['triceps'], [], { aliases: ['dumbbell lying tricep extension'] }],
+  ['Dumbbell Triceps Kickback', 'arms', 'push', 'dumbbell', ['triceps'], ['rearDelt'], { id: 'seed:triceps-kickback', aliases: ['triceps kickback', 'tricep kickback'] }],
+  ['Cable Triceps Kickback', 'arms', 'push', 'cable', ['triceps'], ['rearDelt'], { aliases: ['cable tricep kickback'] }],
   ['Close-Grip Bench Press', 'arms', 'push', 'barbell', ['triceps'], ['pecs', 'frontDelt'], { aliases: ['cgbp'] }],
-  ['Triceps Extension', 'arms', 'push', 'machine', ['triceps'], [], { aliases: ['triceps machine', 'biceps triceps machine'] }],
+  ['Machine Triceps Extension', 'arms', 'push', 'machine', ['triceps'], [], { id: 'seed:triceps-extension', aliases: ['triceps extension', 'triceps machine', 'biceps triceps machine'] }],
   ['Triceps Press', 'arms', 'push', 'machine', ['triceps'], ['pecs', 'frontDelt'], { aliases: ['seated dip', 'dip machine'] }],
   ['Diamond Push-Up', 'arms', 'push', 'bodyweight', ['triceps'], ['pecs', 'frontDelt'], { ...BW, aliases: ['close grip push-up'] }],
   ['Bench Dip', 'arms', 'push', 'bodyweight', ['triceps'], ['pecs', 'frontDelt'], { ...BW, aliases: ['tricep dip'] }],
@@ -150,7 +163,7 @@ const ROWS: SeedRow[] = [
 
   // ---------- Hamstrings ----------
   ['Romanian Deadlift', 'hamstrings', 'legs', 'barbell', ['hamstrings', 'gluteMax'], ['erectors', 'forearmFlexors'], { aliases: ['rdl'] }],
-  ['Dumbbell RDL', 'hamstrings', 'legs', 'dumbbell', ['hamstrings', 'gluteMax'], ['erectors'], { aliases: ['db rdl', 'dumbbell romanian deadlift'] }],
+  ['Dumbbell Romanian Deadlift', 'hamstrings', 'legs', 'dumbbell', ['hamstrings', 'gluteMax'], ['erectors'], { id: 'seed:dumbbell-rdl', aliases: ['dumbbell rdl', 'db rdl'] }],
   ['Good Morning', 'hamstrings', 'legs', 'barbell', ['hamstrings'], ['gluteMax', 'erectors']],
   ['Lying Leg Curl', 'hamstrings', 'legs', 'machine', ['hamstrings'], ['gastrocnemius'], { aliases: ['prone leg curl', 'hamstring curl'] }],
   ['Seated Leg Curl', 'hamstrings', 'legs', 'machine', ['hamstrings'], ['gastrocnemius'], { aliases: ['hamstring curl', 'leg extension leg curl'] }],
@@ -169,7 +182,7 @@ const ROWS: SeedRow[] = [
   ['Hip Adductor', 'adductors', 'legs', 'machine', ['adductors'], [], { aliases: ['hip adduction', 'adductor machine', 'inner thigh', 'hip abductor adductor'] }],
 
   // ---------- Calves ----------
-  ['Standing Calf Raise', 'calves', 'legs', 'machine', ['gastrocnemius'], ['soleus'], { aliases: ['calf raise'] }],
+  ['Machine Calf Raise', 'calves', 'legs', 'machine', ['gastrocnemius'], ['soleus'], { id: 'seed:standing-calf-raise', aliases: ['standing calf raise', 'calf raise'] }],
   ['Seated Calf Raise', 'calves', 'legs', 'plateLoaded', ['soleus'], ['gastrocnemius'], { aliases: ['calf raise'] }],
   ['Smith Machine Calf Raise', 'calves', 'legs', 'smith', ['gastrocnemius'], ['soleus'], { aliases: ['smith calf raise'] }],
   ['Dumbbell Calf Raise', 'calves', 'legs', 'dumbbell', ['gastrocnemius'], ['soleus']],
@@ -181,7 +194,7 @@ const ROWS: SeedRow[] = [
   ['Sit-Up', 'abs', 'core', 'bodyweight', ['abs', 'hipFlexors'], ['obliques'], { ...BW, aliases: ['situp'] }],
   ['Decline Sit-Up', 'abs', 'core', 'bodyweight', ['abs', 'hipFlexors'], ['obliques'], BW],
   ['Cable Crunch', 'abs', 'core', 'cable', ['abs'], ['obliques']],
-  ['Abdominal Crunch', 'abs', 'core', 'machine', ['abs'], ['obliques'], { aliases: ['ab machine', 'ab crunch machine', 'abdominal back extension'] }],
+  ['Machine Crunch', 'abs', 'core', 'machine', ['abs'], ['obliques'], { id: 'seed:abdominal-crunch', aliases: ['abdominal crunch', 'ab machine', 'ab crunch machine', 'abdominal back extension'] }],
   ['Rotary Torso', 'abs', 'core', 'machine', ['obliques'], ['transverseAbs'], { aliases: ['torso rotation', 'oblique machine'] }],
   ['Cable Woodchop', 'abs', 'core', 'cable', ['obliques'], ['transverseAbs', 'frontDelt'], { aliases: ['wood chop'] }],
   ['Russian Twist', 'abs', 'core', 'bodyweight', ['obliques'], ['abs', 'hipFlexors'], BW],

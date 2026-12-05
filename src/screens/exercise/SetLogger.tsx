@@ -1,23 +1,24 @@
 import { useState } from 'react'
 import { SetInputs } from '../../components/SetInputs'
-import { PinnedFooter } from '../../components/ui'
+import { Segmented } from '../../components/ui'
 import { deleteSet, logSet } from '../../db/repo'
 import type { Exercise, Settings } from '../../db/types'
 import { nextSetDefaults, type ExerciseSummary } from '../../hooks/data'
 import { formatDate, formatSet } from '../../lib/format'
 import { detectPRs, norm, onDay, shiftDay } from '../../lib/stats'
-import { attempt, toast } from '../../store/ui'
+import { attempt, toast, useUI, type HoldMode } from '../../store/ui'
 import { HoldTimer } from './HoldTimer'
 import { prLabel } from './labels'
 
 /**
- * Steppers prefilled for the next set and Log set (pinned to the bottom of the panel). Sets are
+ * Steppers prefilled for the next set, with the Log button right under them, naming the set it
+ * will log ("Log 135 lb × 8"), so you see what you're logging before you tap. Sets are
  * logged for today; "Log for an earlier day" switches to a clearly marked mode for importing sets
  * recorded elsewhere, until "Back to today" or the panel closes. Every logged set confirms with an
- * Undo; today's sets can also announce a PR, imported ones can't. Timed holds also get a Start/Stop
- * timer that logs the seconds held.
+ * Undo; live sets can also announce a PR, imported ones can't. Timed holds are either typed in
+ * (min : sec) or timed with Start/Stop; the choice is remembered on this device.
  *
- * The prefill is the initial state (today's last set, else today's suggestion), so it's there on
+ * The prefill is the initial state (this workout's last set, else the suggestion), so it's there on
  * the first render and never overwrites what you type. Render with a `key` of exercise + unit to
  * start fresh for another exercise; after each logged set the steppers keep what you just logged.
  */
@@ -33,6 +34,10 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
   const backdating = logDay !== null && logDay !== today
   // Any time of day will do for a label that only shows the date; logging uses the current time.
   const dayLabel = backdating ? formatDate(onDay(logDay, 0)) : ''
+  const { holdMode, setHoldMode } = useUI()
+  // An earlier day's hold can only be typed in; timing one only makes sense live.
+  const timing = kind === 'time' && holdMode === 'timer' && !backdating
+  const [timerRunning, setTimerRunning] = useState(false)
 
   /** Log the steppers' set, or a hold timed by the timer (`seconds`). */
   const onLog = async (seconds?: number) => {
@@ -75,21 +80,36 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
           </button>
         </div>
       )}
-      <SetInputs kind={kind} unit={unit} step={settings.weightStep[unit]} weight={weight} reps={reps} onWeight={setWeight} onReps={setReps} />
-      {/* Timing a hold only makes sense live, not when importing an earlier day. */}
-      {kind === 'time' && !backdating && <HoldTimer onStop={(sec) => void onLog(sec)} />}
-      {!backdating && (
+      {kind === 'time' && !backdating && (
+        <div className="mb-3">
+          <Segmented<HoldMode>
+            label="Log time by"
+            value={holdMode}
+            onChange={(m) => !timerRunning && setHoldMode(m)}
+            options={[
+              { value: 'manual', label: 'Enter time' },
+              { value: 'timer', label: 'Timer' },
+            ]}
+          />
+        </div>
+      )}
+      {timing ? (
+        <HoldTimer onStop={(sec) => void onLog(sec)} onRunning={setTimerRunning} disabled={saving} />
+      ) : (
+        <>
+          <SetInputs kind={kind} unit={unit} step={settings.weightStep[unit]} weight={weight} reps={reps} onWeight={setWeight} onReps={setReps} />
+          <button className="btn-primary mt-3 min-h-14 w-full text-lg tabular-nums" disabled={saving} onClick={() => void onLog()}>
+            Log {formatSet({ weight, reps }, unit, kind)}
+            {backdating && ` for ${dayLabel}`}
+          </button>
+        </>
+      )}
+      {!backdating && !timerRunning && (
         // Rarely needed (importing sets recorded elsewhere), so it's a quiet link, not a field.
         <button className="mt-1 min-h-11 text-sm text-muted hover:text-fg hover:underline" onClick={() => setLogDay(shiftDay(today, -1))}>
           Log for an earlier day
         </button>
       )}
-      {/* Pinned to the bottom of the panel, so it's always in reach while you scroll. */}
-      <PinnedFooter>
-        <button className="btn-primary min-h-14 w-full text-lg" disabled={saving} onClick={() => void onLog()}>
-          {backdating ? `Log set for ${dayLabel}` : 'Log set'}
-        </button>
-      </PinnedFooter>
     </section>
   )
 }

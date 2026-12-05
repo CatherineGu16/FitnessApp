@@ -3,12 +3,12 @@ import type { ExerciseKind, SetEntry, Unit } from '../../db/types'
 import { formatSet } from '../../lib/format'
 import { norm } from '../../lib/stats'
 
-/** Sets logged today, numbered in order; tap one to edit or delete it. */
+/** Sets logged in the workout in progress, numbered in order; tap one to edit or delete it. */
 export function TodaySets({ sets, kind, unit, onEdit }: { sets: SetEntry[]; kind: ExerciseKind; unit: Unit; onEdit: (s: SetEntry) => void }) {
   if (sets.length === 0) return null
   return (
     <section className="mb-3">
-      <h2 className="mb-2 label text-label">Today</h2>
+      <h2 className="mb-2 label text-label">This workout</h2>
       <ol className="card overflow-hidden">
         {sets.map((s, i) => (
           <li key={s.id} className="border-b border-line last:border-b-0">

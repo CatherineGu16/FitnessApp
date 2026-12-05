@@ -12,7 +12,7 @@ const KINDS: { key: ExerciseKind; label: string; hint: string }[] = [
   { key: 'weight', label: 'Weighted', hint: 'Weight × reps' },
   { key: 'bodyweight', label: 'Bodyweight', hint: 'Reps; weight optional' },
   { key: 'assisted', label: 'Assisted', hint: 'Assistance × reps' },
-  { key: 'time', label: 'Timed', hint: 'Seconds held' },
+  { key: 'time', label: 'Timed', hint: 'Time held (min:sec)' },
 ]
 
 /**

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { db, DEFAULT_SETTINGS } from '../db/db'
 import type { Exercise, ExerciseKind, SetEntry, Settings } from '../db/types'
-import { dayKey, lastDaySets, norm, suggestStart, topSet, type NormSet, type Suggestion } from '../lib/stats'
+import { dayKey, lastWorkoutSets, norm, suggestStart, topSet, WORKOUT_GAP, workoutStarts, type NormSet, type Suggestion } from '../lib/stats'
 
 export function useSettings(): Settings {
   return useLiveQuery(() => db.settings.get('app'), []) ?? DEFAULT_SETTINGS
@@ -35,27 +35,22 @@ export interface Usage {
 }
 
 export interface ExerciseSummary {
-  /** Top set of the most recent day before today. */
+  /** Top set of the most recent workout before the current one. */
   last?: NormSet
-  /** Every set from the most recent day before today. */
+  /** Every set from the most recent workout before the current one. */
   lastSets: NormSet[]
   lastAt?: number
   best?: NormSet
   start?: Suggestion
   usage: Usage
-  /** Sets logged for this exercise today. */
+  /** Sets logged for this exercise in the workout in progress. */
   current: NormSet[]
   all: NormSet[]
 }
 
-export function summarize(
-  ex: Exercise,
-  sets: SetEntry[],
-  settings: Settings,
-  today: string,
-): ExerciseSummary {
-  const all = sets.map((s) => norm(s, settings.unit))
-  const prev = lastDaySets(sets, today).map((s) => norm(s, settings.unit))
+export function summarize(ex: Exercise, sets: SetEntry[], settings: Settings, workouts: Workouts): ExerciseSummary {
+  const all = sets.map((s) => norm(s, settings.unit, workouts.starts))
+  const prev = lastWorkoutSets(all, workouts.current)
   const last = topSet(prev, ex.kind)
   return {
     last,
@@ -68,7 +63,7 @@ export function summarize(
       kind: ex.kind,
     }),
     usage: { lastAt: all.at(-1)?.performedAt ?? 0, count: all.length },
-    current: all.filter((s) => s.day === today),
+    current: workouts.current === null ? [] : all.filter((s) => s.workout === workouts.current),
     all,
   }
 }
@@ -78,7 +73,7 @@ export function useSummaries(
   sets: SetEntry[] | undefined,
   settings: Settings,
 ): Map<string, ExerciseSummary> {
-  const today = useToday()
+  const workouts = useWorkouts(sets)
   return useMemo(() => {
     const byEx = new Map<string, SetEntry[]>()
     for (const s of sets ?? []) {
@@ -86,14 +81,46 @@ export function useSummaries(
       if (l) l.push(s)
       else byEx.set(s.exerciseId, [s])
     }
-    return new Map((exercises ?? []).map((e) => [e.id, summarize(e, byEx.get(e.id) ?? [], settings, today)]))
-  }, [exercises, sets, settings, today])
+    return new Map((exercises ?? []).map((e) => [e.id, summarize(e, byEx.get(e.id) ?? [], settings, workouts)]))
+  }, [exercises, sets, settings, workouts])
+}
+
+export interface Workouts {
+  /** When each workout started, oldest first (see workoutStarts). */
+  starts: number[]
+  /** Start of the workout in progress (its last set is under WORKOUT_GAP old), or null between workouts. */
+  current: number | null
 }
 
 /**
- * Today's day key ("YYYY-MM-DD"). It flips exactly at local midnight, so a set logged just after
- * midnight counts as today (not "last workout"), and is re-checked when the app comes back to the
- * foreground, since phones pause timers while asleep.
+ * Workouts across every exercise, from all live sets (oldest first, as useAllSets gives them). The
+ * workout in progress ends WORKOUT_GAP after its last set, then becomes "last workout"; that's
+ * re-checked on a timer and when the app comes back to the foreground, since phones pause timers.
+ */
+export function useWorkouts(sets: SetEntry[] | undefined): Workouts {
+  const starts = useMemo(() => workoutStarts((sets ?? []).map((s) => s.performedAt)), [sets])
+  const lastAt = sets?.length ? Math.max(...sets.map((s) => s.performedAt)) : undefined
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const refresh = () => setNow(Date.now())
+    const ends = lastAt === undefined ? 0 : lastAt + WORKOUT_GAP - Date.now()
+    const timer = ends > 0 ? setTimeout(refresh, ends + 50) : undefined
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [lastAt])
+  // A set logged after `now` was last read is newer still, so it's in progress too.
+  const current = lastAt !== undefined && now - lastAt <= WORKOUT_GAP ? (starts.at(-1) ?? null) : null
+  return useMemo(() => ({ starts, current }), [starts, current])
+}
+
+/**
+ * Today's day key ("YYYY-MM-DD"), for picking dates. It flips exactly at local midnight and is
+ * re-checked when the app comes back to the foreground, since phones pause timers while asleep.
  */
 export function useToday(): string {
   const [today, setToday] = useState(() => dayKey(Date.now()))
@@ -119,8 +146,8 @@ export function useToday(): string {
 }
 
 /**
- * Prefill for the next set: copy your previous set from today; for the first set of the day, use
- * today's suggestion (else your last set from the previous workout).
+ * Prefill for the next set: copy your previous set from this workout; for its first set, use the
+ * suggestion (else your last set from the previous workout).
  */
 export function nextSetDefaults(summary: ExerciseSummary | undefined, kind: ExerciseKind, unit: 'lb' | 'kg') {
   const seed = summary?.current.at(-1) ?? summary?.start ?? summary?.lastSets.at(-1)

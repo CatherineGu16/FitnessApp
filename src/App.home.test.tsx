@@ -5,40 +5,46 @@ import { db } from './db/db'
 import * as repo from './db/repo'
 import { useUI } from './store/ui'
 import { disconnect } from './sync/engine'
-import { go, history, pastSet, resetApp } from './test/app'
+import { go, history, LOG, pastSet, resetApp } from './test/app'
 
 /** End-to-end tests of the home screen: lists, filters, splits, navigation. */
 beforeEach(resetApp)
 
 describe('home', () => {
-  it('lists exercises done, grouped by body part, with last, best (when different) and next', async () => {
+  it('Recents lists what you have done by when, under each workout, with last, best (when different) and next', async () => {
     await history()
     await pastSet('seed:back-squat', 1, 175, 5)
     render(<App />)
-    const arms = await screen.findByRole('region', { name: 'Arms' })
-    const curl = within(arms).getByRole('link', { name: /Barbell Curl/ })
+    expect(await screen.findByRole('radio', { name: 'Recents' })).toHaveAttribute('aria-checked', 'true')
+    const curl = await screen.findByRole('link', { name: /^Barbell Curl/ })
     expect(curl).toHaveTextContent('Last 50 lb × 10 · 2d ago')
     expect(curl).toHaveTextContent('Next 50 lb × 10')
     // Best is the same as Last here, so it isn't repeated.
     expect(curl).not.toHaveTextContent('Best')
-    const squat = within(screen.getByRole('region', { name: 'Legs' })).getByRole('link', { name: /Back Squat/ })
+    const squat = screen.getByRole('link', { name: /^Back Squat/ })
     expect(squat).toHaveTextContent('Last 175 lb × 5')
     expect(squat).toHaveTextContent('Best 185 lb × 5')
-    expect(within(arms).getByRole('link', { name: /Tricep Pushdown/ })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Legs' })).getByRole('link', { name: /Back Squat/ })).toBeInTheDocument()
-    // Only areas you've trained, and no session/timer UI.
-    expect(screen.queryByRole('region', { name: 'Chest' })).not.toBeInTheDocument()
+
+    // Most recently done first; each workout headed by its date and 24-hour start time.
+    const order = screen.getAllByRole('link', { name: /^(Barbell Curl|Triceps Pushdown|Back Squat)/ }).map((l) => l.querySelector('.font-semibold')!.textContent)
+    expect(order).toEqual(['Back Squat', 'Triceps Pushdown', 'Barbell Curl'])
+    const sections = screen.getAllByRole('region')
+    expect(sections).toHaveLength(2)
+    expect(sections[0]).toHaveTextContent('Yesterday')
+    expect(sections[1]).toHaveTextContent(/\d\d:\d\d/)
+    // Curl and pushdown (two minutes apart, two days ago) are one workout.
+    expect(within(sections[1]).getAllByRole('link')).toHaveLength(2)
     expect(screen.queryByText(/session/i)).not.toBeInTheDocument()
   })
 
   it('opens details in a flyout over the list and closes back to it', async () => {
     await history()
     render(<App />)
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Arms' })).getByRole('link', { name: /Barbell Curl/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
     const flyout = await screen.findByRole('dialog', { name: 'Barbell Curl' })
-    expect(await within(flyout).findByRole('button', { name: 'Log set' })).toBeInTheDocument()
+    expect(await within(flyout).findByRole('button', { name: LOG })).toBeInTheDocument()
     // The list stays underneath.
-    expect(screen.getByRole('region', { name: 'Legs' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Back Squat/ })).toBeInTheDocument()
     const entries = window.history.length
     fireEvent.click(within(flyout).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -76,9 +82,9 @@ describe('home', () => {
     const pinned = await screen.findByRole('region', { name: 'Pinned' })
     // Untried: equipment and target muscle instead of an empty "no sets".
     expect(within(pinned).getByRole('link', { name: /^Crunch/ })).toHaveTextContent('Bodyweight · Abs')
-    expect(within(pinned).getByRole('link', { name: /^Tricep Pushdown/ })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Arms' })).not.toHaveTextContent('Tricep Pushdown')
-    expect(screen.getAllByRole('link', { name: /^Tricep Pushdown/ })).toHaveLength(1)
+    expect(within(pinned).getByRole('link', { name: /^Triceps Pushdown/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /^Triceps Pushdown/ })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: /^Barbell Curl/ })).toHaveLength(1)
   })
 
   it('offers a way to browse before anything is logged, with untried exercises A–Z', async () => {
@@ -99,7 +105,38 @@ describe('home', () => {
     fireEvent.change(await screen.findByLabelText('Search all exercises'), { target: { value: 'rdl' } })
     fireEvent.click(await screen.findByRole('button', { name: /^Romanian Deadlift/ }))
     const flyout = await screen.findByRole('dialog', { name: 'Romanian Deadlift' })
-    expect(await within(flyout).findByRole('button', { name: 'Log set' })).toBeInTheDocument()
+    expect(await within(flyout).findByRole('button', { name: LOG })).toBeInTheDocument()
+  })
+
+  it('lists name matches first, done before then A–Z, then keyword matches; ✕ and Escape clear it', async () => {
+    await pastSet('seed:skull-crusher', 3, 60, 10)
+    await pastSet('seed:triceps-extension', 2, 50, 10)
+    render(<App />)
+    const field = await screen.findByLabelText('Search all exercises')
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'tricep extension' } })
+    const results = await screen.findByRole('list', { name: 'Search results' })
+    const names = within(results)
+      .getAllByRole('button')
+      .map((b) => b.querySelector('.font-semibold')!.firstChild!.textContent)
+    // The machine one was done before, so it leads the name matches, then A–Z; Skull Crushers match by alias.
+    expect(names).toEqual([
+      'Machine Triceps Extension',
+      'Cable Overhead Triceps Extension',
+      'Dumbbell Overhead Triceps Extension',
+      'EZ-Bar Overhead Triceps Extension',
+      'Skull Crusher',
+      'Dumbbell Skull Crusher',
+    ])
+    expect(results).toHaveTextContent('Other matches')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(field).toHaveValue('')
+    expect(screen.queryByRole('list', { name: 'Search results' })).not.toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'lats' } })
+    expect(await screen.findByRole('list', { name: 'Search results' })).not.toHaveTextContent('Lateral Raise')
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(field).toHaveValue('')
   })
 })
 
@@ -107,17 +144,17 @@ describe('area filter', () => {
   it('isolates one area, including exercises not tried yet, and remembers the choice', async () => {
     await history()
     const { unmount } = render(<App />)
-    await screen.findByRole('region', { name: 'Legs' })
+    await screen.findByRole('link', { name: /^Back Squat/ })
     fireEvent.click(screen.getByRole('radio', { name: 'Arms' }))
     expect(screen.getByRole('region', { name: 'Arms' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Legs' })).not.toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Not tried yet' })).getByRole('link', { name: /Skull Crusher/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Not tried yet' })).getByRole('link', { name: /^Skull Crusher/ })).toBeInTheDocument()
 
     unmount()
     render(<App />)
     expect(await screen.findByRole('radio', { name: 'Arms' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(screen.getByRole('radio', { name: 'All' }))
-    expect(await screen.findByRole('region', { name: 'Legs' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Recents' }))
+    expect(await screen.findByRole('link', { name: /^Back Squat/ })).toBeInTheDocument()
   })
 })
 
@@ -130,9 +167,9 @@ describe('swiping the exercise panel', () => {
   it('closes on a swipe right, but not a swipe left, a vertical drag or a swipe inside a sheet', async () => {
     await history()
     render(<App />)
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Arms' })).getByRole('link', { name: /Barbell Curl/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
     const flyout = await screen.findByRole('dialog', { name: 'Barbell Curl' })
-    const logButton = await within(flyout).findByRole('button', { name: 'Log set' })
+    const logButton = await within(flyout).findByRole('button', { name: LOG })
     swipe(logButton, 300, 200)
     swipe(logButton, 200, 300, 150)
     expect(screen.getByRole('dialog', { name: 'Barbell Curl' })).toBeInTheDocument()
@@ -159,10 +196,10 @@ describe('swiping between chips', () => {
   it('moves to the next or previous chip, but not past either end', async () => {
     await history()
     render(<App />)
-    const list = (await screen.findByRole('region', { name: 'Arms' })).parentElement!.parentElement!
-    expect(selected()).toBe('All')
-    swipe(list, 300, 380) // right at the start: nothing before All
-    expect(selected()).toBe('All')
+    const list = (await screen.findAllByRole('region'))[0].parentElement!.parentElement!
+    expect(selected()).toBe('Recents')
+    swipe(list, 300, 380) // right at the start: nothing before Recents
+    expect(selected()).toBe('Recents')
     swipe(list, 400, 300) // left: next chip
     expect(selected()).toBe('Chest')
     swipe(list, 400, 300)
@@ -176,41 +213,42 @@ describe('swiping between chips', () => {
   it('ignores mostly vertical drags, short flicks and edge swipes (iOS back/forward)', async () => {
     await history()
     render(<App />)
-    const list = (await screen.findByRole('region', { name: 'Arms' })).parentElement!.parentElement!
+    const list = (await screen.findAllByRole('region'))[0].parentElement!.parentElement!
     swipe(list, 400, 300, 120) // scrolling the list
     swipe(list, 400, 360) // too short
     swipe(list, 10, 200) // from the left edge
     swipe(list, window.innerWidth - 5, 600) // from the right edge
-    expect(selected()).toBe('All')
+    expect(selected()).toBe('Recents')
   })
 })
 
 describe('workout splits', () => {
-  it('filters by push/pull/legs, upper/lower and Arnold as well as body part', async () => {
+  it('picks the split in Settings; its chips filter by push/pull/legs, upper/lower and Arnold as well as body part', async () => {
     await history()
     await pastSet('seed:bench-press', 4, 135, 8)
     render(<App />)
-    await screen.findByRole('region', { name: 'Arms' })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'ppl' } })
-    expect(await screen.findByRole('region', { name: 'Push' })).toHaveTextContent('Tricep Pushdown')
-    expect(screen.getByRole('region', { name: 'Pull' })).toHaveTextContent('Barbell Curl')
-    expect(screen.getByRole('radio', { name: 'Full body' })).toBeInTheDocument()
-    // Rows name their general group when the heading doesn't.
-    expect(within(screen.getByRole('region', { name: 'Push' })).getByRole('link', { name: /Bench Press/ })).toHaveTextContent('Bench PressChest')
+    await screen.findByRole('link', { name: /^Barbell Curl/ })
+    // The home header has chips only; the split lives in Settings.
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Workout split' }), { target: { value: 'ppl' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
 
+    expect(await screen.findByRole('radio', { name: 'Full body' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Recents' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('radio', { name: 'Push' }))
     expect(await screen.findByRole('region', { name: 'Chest' })).toHaveTextContent('Bench Press')
-    expect(screen.getByRole('region', { name: 'Arms' })).toHaveTextContent('Tricep Pushdown')
+    expect(screen.getByRole('region', { name: 'Arms' })).toHaveTextContent('Triceps Pushdown')
     expect(screen.queryByText('Barbell Curl')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Not tried yet' })).toHaveTextContent('Iso-Lateral Chest Press')
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'upperLower' } })
-    expect(await screen.findByRole('region', { name: 'Upper' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Lower' })).toHaveTextContent('Back Squat')
+    act(() => useUI.getState().setSplit('upperLower'))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Lower' }))
+    expect(await screen.findByRole('region', { name: 'Legs' })).toHaveTextContent('Back Squat')
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Split' }), { target: { value: 'arnold' } })
-    expect(await screen.findByRole('region', { name: 'Chest & Back' })).toHaveTextContent('Bench Press')
-    expect(screen.getByRole('region', { name: 'Shoulders & Arms' })).toHaveTextContent('Barbell Curl')
+    act(() => useUI.getState().setSplit('arnold'))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Shoulders & Arms' }))
+    expect(await screen.findByRole('region', { name: 'Arms' })).toHaveTextContent('Barbell Curl')
   })
 
   it('carries a saved body-area filter over to the Body part split', async () => {

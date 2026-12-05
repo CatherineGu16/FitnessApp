@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import * as repo from './db/repo'
-import { go, history, pastSet, resetApp, todayIn } from './test/app'
+import { useUI } from './store/ui'
+import { go, history, LOG, pastSet, resetApp, todayIn } from './test/app'
 
 /** End-to-end tests of logging sets in the exercise flyout. */
 beforeEach(resetApp)
@@ -11,7 +12,7 @@ describe('exercise detail', () => {
   it('charts progress per day and switches metric', async () => {
     await history()
     render(<App />)
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Arms' })).getByRole('link', { name: /Barbell Curl/ }))
+    fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
     const progress = await screen.findByRole('region', { name: 'Progress' })
     expect(await within(progress).findByRole('img', { name: 'Top weight chart' })).toBeInTheDocument()
     fireEvent.click(within(progress).getByRole('radio', { name: 'Reps' }))
@@ -33,25 +34,59 @@ describe('exercise detail', () => {
     expect(within(startCard).getByText('135 lb × 9')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByLabelText('lb')).toHaveValue(135))
     fireEvent.change(screen.getByLabelText('Reps'), { target: { value: '9' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Log set' }))
+    fireEvent.click(screen.getByRole('button', { name: LOG }))
 
-    const today = (await screen.findByRole('heading', { name: 'Today' })).parentElement!
+    const today = (await screen.findByRole('heading', { name: 'This workout' })).parentElement!
     expect(within(today).getByText('135 lb × 9')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Edit 135 lb × 8 on/ })).toBeInTheDocument()
 
     await go('#/')
-    const chest = await screen.findByRole('region', { name: 'Chest' })
-    expect(within(chest).getByRole('link', { name: /Bench Press/ })).toHaveTextContent('1 set today')
+    expect(await screen.findByRole('link', { name: /^Bench Press/ })).toHaveTextContent('1 set now')
   })
 })
 
-describe('pinned actions', () => {
-  it('keeps Log set, and Save when editing, pinned at the bottom', async () => {
+describe('workouts', () => {
+  const HOUR = 1 / 24
+
+  it('keeps sets less than an hour apart in the workout in progress', async () => {
+    await pastSet('seed:bench-press', 50 / 60 / 24, 135, 8) // 50 min ago
+    await pastSet('seed:barbell-curl', 20 / 60 / 24, 50, 10) // 20 min ago: the workout is still going
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    expect(await todayIn(flyout)).toHaveTextContent('135 lb × 8')
+    expect(within(flyout).queryByRole('heading', { name: 'History' })?.parentElement).toHaveTextContent('No history yet')
+  })
+
+  it('treats an earlier session today, over an hour ago, as the last workout', async () => {
+    await pastSet('seed:bench-press', 3 * HOUR, 135, 8)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    const last = (await within(flyout).findByText('Last')).parentElement!
+    expect(last).toHaveTextContent('135 lb × 8')
+    expect(within(flyout).getByText('Start with').parentElement!).toHaveTextContent('135 lb × 9')
+    expect(within(flyout).queryByRole('heading', { name: 'This workout' })).not.toBeInTheDocument()
+    // History rows carry the workout's start time on the 24-hour clock.
+    const t = new Date(Date.now() - 3 * 3600_000)
+    const hhmm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+    expect(within(flyout).getByRole('heading', { name: 'History' }).parentElement!).toHaveTextContent(hhmm)
+  })
+})
+
+describe('the Log button and pinned actions', () => {
+  it('sits right under the steppers and names the set it will log; Save when editing stays pinned', async () => {
     await pastSet('seed:bench-press', 2, 135, 8)
     await go('#/exercises/seed%3Abench-press')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
-    expect((await within(flyout).findByRole('button', { name: 'Log set' })).closest('[data-footer]')).not.toBeNull()
+    const log = await within(flyout).findByRole('button', { name: LOG })
+    expect(log.closest('[data-footer]')).toBeNull()
+    expect(log.closest('section')).toContainElement(within(flyout).getByLabelText('Reps'))
+    expect(log).toHaveTextContent('Log 135 lb × 9')
+    fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '6' } })
+    fireEvent.change(within(flyout).getByLabelText('lb'), { target: { value: '140' } })
+    expect(log).toHaveTextContent('Log 140 lb × 6')
     fireEvent.click(within(flyout).getByRole('button', { name: 'Edit exercise' }))
     const sheet = await screen.findByRole('dialog', { name: 'Edit exercise' })
     expect(within(sheet).getByRole('button', { name: 'Save' }).closest('[data-footer]')).not.toBeNull()
@@ -74,7 +109,7 @@ describe('suggestions', () => {
     expect(within(flyout).getByLabelText('Reps')).toHaveValue(8)
 
     fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '6' } })
-    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set' }))
+    fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
     expect(await todayIn(flyout)).toHaveTextContent('140 lb × 6')
     // Same plan all day; the next set copies the one just logged.
     expect(start).toHaveTextContent('140 lb × 8')
@@ -87,10 +122,10 @@ describe('exercise kinds', () => {
     await go('#/exercises/seed%3Apush-up')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Push-Up' })
-    await within(flyout).findByRole('button', { name: 'Log set' })
+    await within(flyout).findByRole('button', { name: LOG })
     expect(within(flyout).queryByLabelText(/lb/)).not.toBeInTheDocument()
     fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '15' } })
-    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set' }))
+    fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
     await waitFor(async () => expect(await repo.setsForExercise('seed:push-up')).toMatchObject([{ reps: 15, weight: 0 }]))
     expect(await todayIn(flyout)).toHaveTextContent('BW × 15')
 
@@ -105,52 +140,99 @@ describe('exercise kinds', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Assisted Pull-Up/ }))
     const flyout = await screen.findByRole('dialog', { name: 'Assisted Pull-Up' })
     await waitFor(() => expect(within(flyout).getByLabelText('Assist lb')).toHaveValue(40))
-    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set' }))
+    fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
     expect(await todayIn(flyout)).toHaveTextContent('40 lb assist × 8')
   })
 
-  it('dead hang logs time only', async () => {
+  it('dead hang logs a time typed as min : sec', async () => {
     await go('#/exercises/seed%3Adead-hang')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Dead Hang' })
-    await within(flyout).findByRole('button', { name: 'Log set' })
+    await within(flyout).findByRole('button', { name: LOG })
     expect(within(flyout).queryByLabelText('Reps')).not.toBeInTheDocument()
-    fireEvent.change(within(flyout).getByLabelText('Seconds'), { target: { value: '75' } })
-    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set' }))
-    expect(await todayIn(flyout)).toHaveTextContent('1:15')
+    expect(within(flyout).queryByRole('timer')).not.toBeInTheDocument()
+    // One m:ss field that fills from the right, like a timer: typing 1, 0, 5 gives 1:05.
+    const time = within(flyout).getByLabelText('Time')
+    fireEvent.focus(time)
+    fireEvent.change(time, { target: { value: '1' } })
+    expect(time).toHaveValue('0:01')
+    fireEvent.change(time, { target: { value: '0:010' } })
+    expect(time).toHaveValue('0:10')
+    fireEvent.change(time, { target: { value: '0:105' } })
+    expect(time).toHaveValue('1:05')
+    // Backspace takes the last digit off.
+    fireEvent.change(time, { target: { value: '1:0' } })
+    expect(time).toHaveValue('0:10')
+    fireEvent.change(time, { target: { value: '0:105' } })
+    fireEvent.blur(time)
+    fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
+    expect(await todayIn(flyout)).toHaveTextContent('1:05')
     expect(within(flyout).getByText('Longest hold')).toBeInTheDocument()
+
+    // Seconds past 59 roll over into minutes when you leave the field; ± steps by 5 seconds.
+    fireEvent.focus(time)
+    fireEvent.change(time, { target: { value: '90' } })
+    expect(time).toHaveValue('0:90')
+    fireEvent.blur(time)
+    expect(time).toHaveValue('1:30')
+    fireEvent.click(within(flyout).getByRole('button', { name: 'Increase time' }))
+    expect(time).toHaveValue('1:35')
   })
 
-  it('times a hold with Start/Stop and logs the seconds held', async () => {
+  it('times a hold with Start/Stop instead of typing it, and remembers the choice', async () => {
     await go('#/exercises/seed%3Adead-hang')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Dead Hang' })
+    fireEvent.click(await within(flyout).findByRole('radio', { name: 'Timer' }))
+    // Either/or: the timer replaces the time fields and Log set.
+    expect(within(flyout).queryByLabelText('Time')).not.toBeInTheDocument()
+    expect(within(flyout).queryByRole('button', { name: LOG })).not.toBeInTheDocument()
+    expect(within(flyout).getByRole('timer', { name: 'Hold time' })).toHaveTextContent('0:00')
+
     const clock = vi.spyOn(Date, 'now')
     try {
       clock.mockReturnValue(1_000_000)
-      fireEvent.click(await within(flyout).findByRole('button', { name: 'Start timer' }))
-      expect(within(flyout).getByRole('timer', { name: 'Hold time' })).toHaveTextContent('0:00')
+      fireEvent.click(within(flyout).getByRole('button', { name: 'Start timer' }))
       // Cancel throws the attempt away.
       fireEvent.click(within(flyout).getByRole('button', { name: 'Cancel' }))
-      expect(within(flyout).queryByRole('timer')).not.toBeInTheDocument()
+      expect(within(flyout).getByRole('button', { name: 'Start timer' })).toBeInTheDocument()
 
       fireEvent.click(within(flyout).getByRole('button', { name: 'Start timer' }))
+      // Can't switch to typing mid-hold.
+      fireEvent.click(within(flyout).getByRole('radio', { name: 'Enter time' }))
+      expect(within(flyout).getByRole('radio', { name: 'Timer' })).toHaveAttribute('aria-checked', 'true')
       clock.mockReturnValue(1_000_000 + 42_400)
       fireEvent.click(within(flyout).getByRole('button', { name: 'Stop & log' }))
     } finally {
       clock.mockRestore()
     }
-    expect(await todayIn(flyout)).toHaveTextContent('42s')
-    // The stepper keeps the time just held, for the next set.
-    expect(within(flyout).getByLabelText('Seconds')).toHaveValue(42)
+    expect(await todayIn(flyout)).toHaveTextContent('0:42')
+    expect(useUI.getState().holdMode).toBe('timer')
+
+    // Back to typing: the fields hold the time just timed, for the next set.
+    fireEvent.click(within(flyout).getByRole('radio', { name: 'Enter time' }))
+    expect(within(flyout).getByLabelText('Time')).toHaveValue('0:42')
+    expect(within(flyout).getByRole('button', { name: LOG })).toBeInTheDocument()
   })
 
   it('has no timer for exercises measured in reps, or when logging an earlier day', async () => {
     await go('#/exercises/seed%3Abench-press')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
-    await within(flyout).findByRole('button', { name: 'Log set' })
-    expect(within(flyout).queryByRole('button', { name: 'Start timer' })).not.toBeInTheDocument()
+    await within(flyout).findByRole('button', { name: LOG })
+    expect(within(flyout).queryByRole('radio', { name: 'Timer' })).not.toBeInTheDocument()
+  })
+
+  it('an earlier day\'s hold is always typed in, even in timer mode', async () => {
+    useUI.setState({ holdMode: 'timer' })
+    await go('#/exercises/seed%3Adead-hang')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Dead Hang' })
+    fireEvent.click(await within(flyout).findByRole('button', { name: 'Log for an earlier day' }))
+    expect(within(flyout).queryByRole('radio', { name: 'Timer' })).not.toBeInTheDocument()
+    expect(within(flyout).queryByRole('timer')).not.toBeInTheDocument()
+    expect(within(flyout).getByLabelText('Time')).toBeInTheDocument()
+    expect(within(flyout).getByRole('button', { name: /^Log .* for / })).toBeInTheDocument()
   })
 
   it('the + button adds a new exercise to the library and opens it', async () => {
@@ -162,7 +244,7 @@ describe('exercise kinds', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: /^Timed/ }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add exercise' }))
     const flyout = await screen.findByRole('dialog', { name: 'L-Sit' })
-    expect(await within(flyout).findByLabelText('Seconds')).toBeInTheDocument()
+    expect(await within(flyout).findByLabelText('Time')).toHaveValue('0:30')
     expect((await repo.listExercises()).find((e) => e.name === 'L-Sit')).toMatchObject({ kind: 'time', subGroup: 'abs', isCustom: true })
   })
 })
@@ -187,29 +269,29 @@ describe('past dates', () => {
     await go('#/exercises/seed%3Abench-press')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
-    await within(flyout).findByRole('button', { name: 'Log set' })
+    await within(flyout).findByRole('button', { name: LOG })
     // Logging is for today by default: no date field until you ask for one.
     expect(within(flyout).queryByLabelText('Date')).not.toBeInTheDocument()
     fireEvent.click(within(flyout).getByRole('button', { name: 'Log for an earlier day' }))
     // Starts on yesterday, in a clearly marked mode.
     expect(within(flyout).getByRole('note')).toHaveTextContent('Logging for')
-    expect(within(flyout).getByRole('button', { name: /^Log set for Yesterday$/ })).toBeInTheDocument()
+    expect(within(flyout).getByRole('button', { name: /^Log .* for Yesterday$/ })).toBeInTheDocument()
 
     fireEvent.change(within(flyout).getByLabelText('Date'), { target: { value: '2025-06-01' } })
     fireEvent.change(within(flyout).getByLabelText('lb'), { target: { value: '185' } })
     fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '5' } })
-    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set for Sun, Jun 1, 2025' }))
+    fireEvent.click(within(flyout).getByRole('button', { name: /^Log .* for Sun, Jun 1, 2025$/ }))
 
     expect(await within(flyout).findByRole('button', { name: 'Edit 185 lb × 5 on Sun, Jun 1, 2025' })).toBeInTheDocument()
     expect(await screen.findByText('Logged 185 lb × 5 for Sun, Jun 1, 2025 ✓')).toBeInTheDocument()
     const [set] = await repo.setsForExercise('seed:bench-press')
     expect(new Date(set.performedAt).toDateString()).toBe(new Date(2025, 5, 1).toDateString())
-    expect(within(flyout).queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument()
+    expect(within(flyout).queryByRole('heading', { name: 'This workout' })).not.toBeInTheDocument()
 
     // Stays on that day for more sets until you go back.
-    expect(within(flyout).getByRole('button', { name: 'Log set for Sun, Jun 1, 2025' })).toBeInTheDocument()
+    expect(within(flyout).getByRole('button', { name: /^Log .* for Sun, Jun 1, 2025$/ })).toBeInTheDocument()
     fireEvent.click(within(flyout).getByRole('button', { name: 'Back to today' }))
-    expect(within(flyout).getByRole('button', { name: 'Log set' })).toBeInTheDocument()
+    expect(within(flyout).getByRole('button', { name: LOG })).toBeInTheDocument()
     expect(within(flyout).queryByLabelText('Date')).not.toBeInTheDocument()
   })
 })
@@ -221,11 +303,11 @@ describe('undo', () => {
     const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
     fireEvent.change(await within(flyout).findByLabelText('lb'), { target: { value: '135' } })
     fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '8' } })
-    fireEvent.click(within(flyout).getByRole('button', { name: 'Log set' }))
+    fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
     const toast = (await screen.findByText('Logged 135 lb × 8 ✓')).closest('[role="status"]') as HTMLElement
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     await waitFor(async () => expect(await repo.setsForExercise('seed:bench-press')).toEqual([]))
-    await waitFor(() => expect(within(flyout).queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(flyout).queryByRole('heading', { name: 'This workout' })).not.toBeInTheDocument())
   })
 
   it('deletes a set in one tap and brings it back with Undo', async () => {

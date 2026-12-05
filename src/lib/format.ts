@@ -16,9 +16,9 @@ export function weightLabel(weight: number, unit: Unit, kind: ExerciseKind = 'we
   return `${num(weight)} ${unit}`
 }
 
-/** Hold time: "45s", "1:05", "12:00". */
+/** Hold time, always min:sec: "0:45", "1:05", "12:00". */
 export function formatSeconds(sec: number): string {
-  return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 }
 
 export function formatDate(t: number): string {
@@ -33,6 +33,12 @@ export function formatDate(t: number): string {
     day: 'numeric',
     ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}),
   })
+}
+
+/** Time of day on the 24-hour clock: "07:05", "18:42". */
+export function formatTime(t: number): string {
+  const d = new Date(t)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 export function formatRelative(t: number): string {

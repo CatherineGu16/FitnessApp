@@ -1,28 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
-import { buildIndex, searchExercises } from './search'
-import { dayKey, detectPRs, lastDaySets, norm, progressSeries, records, suggestStart, topSet } from './stats'
+import { buildIndex, findExercises, searchExercises } from './search'
+import { detectPRs, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
 
-const s = (reps: number, weight: number, performedAt: number, day = 'a') => ({ reps, weight, performedAt, day })
+const s = (reps: number, weight: number, performedAt: number, workout = 0) => ({ reps, weight, performedAt, workout })
 /** Local time on a day in November 2026. */
 const at = (date: number, hour: number) => new Date(2026, 10, date, hour).getTime()
 
 describe('stats', () => {
   it('normalizes units for display', () => {
     expect(norm({ reps: 5, weight: 100, unit: 'kg', performedAt: 1 }, 'lb').weight).toBe(220.5)
-    expect(norm({ reps: 5, weight: 100, unit: 'lb', performedAt: at(3, 23) }, 'lb').day).toBe('2026-11-03')
+    expect(norm({ reps: 5, weight: 100, unit: 'lb', performedAt: at(3, 23) }, 'lb', [at(3, 22)]).workout).toBe(at(3, 22))
+  })
+
+  it('groups sets less than an hour apart into one workout, even past midnight', () => {
+    const min = 60_000
+    const times = [at(3, 23) + 10 * min, at(3, 23) + 50 * min, at(4, 0) + 30 * min, at(4, 18), at(4, 18) + 61 * min]
+    const starts = workoutStarts(times)
+    // 23:10 → 23:50 → 00:30 is one workout across midnight; 18:00 and 19:01 (61 min later) are two.
+    expect(starts).toEqual([times[0], times[3], times[4]])
+    expect(times.map((t) => workoutOf(t, starts))).toEqual([times[0], times[0], times[0], times[3], times[4]])
+    expect(workoutStarts([])).toEqual([])
   })
 
   it('picks the heaviest set, tie-broken by reps', () => {
     expect(topSet([s(10, 135, 1), s(8, 155, 2), s(9, 155, 3), s(12, 95, 4)])).toMatchObject({ reps: 9, weight: 155 })
   })
 
-  it('finds the last day an exercise was done, skipping today', () => {
-    const sets = [s(8, 135, at(1, 9)), s(9, 135, at(5, 20)), s(7, 135, at(5, 7)), s(5, 135, at(9, 18))]
-    expect(lastDaySets(sets).map((x) => x.reps)).toEqual([5])
-    // Morning and evening of the same day are one workout, in the order performed.
-    expect(lastDaySets(sets, dayKey(at(9, 6))).map((x) => x.reps)).toEqual([7, 9])
-    expect(lastDaySets([], 'x')).toEqual([])
+  it('finds the last workout an exercise was done in, skipping the current one', () => {
+    const sets = [s(8, 135, 1, 1), s(9, 135, 6, 5), s(7, 135, 5, 5), s(5, 135, 9, 9)]
+    expect(lastWorkoutSets(sets).map((x) => x.reps)).toEqual([5])
+    // In the order performed.
+    expect(lastWorkoutSets(sets, 9).map((x) => x.reps)).toEqual([7, 9])
+    expect(lastWorkoutSets([], 1)).toEqual([])
   })
 
   describe('suggestions (8–12 reps, judged on every working set of the last workout)', () => {
@@ -137,22 +147,22 @@ describe('stats', () => {
     expect(detectPRs(s(16, 0, 3), [s(15, 0, 1)])).toEqual(['reps'])
   })
 
-  it('builds one progress point per day', () => {
-    const pts = progressSeries([s(8, 135, 5, 'b'), s(10, 135, 1, 'a'), s(6, 145, 6, 'b')])
-    expect(pts.map((p) => p.day)).toEqual(['a', 'b'])
+  it('builds one progress point per workout', () => {
+    const pts = progressSeries([s(8, 135, 5, 5), s(10, 135, 1, 1), s(6, 145, 6, 5)])
+    expect(pts.map((p) => p.workout)).toEqual([1, 5])
     expect(pts[1]).toMatchObject({ topWeight: 145, maxReps: 8 })
   })
 
   it('flags record days the right way round for assisted and timed exercises', () => {
-    const assisted = progressSeries([s(8, 50, 1, 'a'), s(8, 40, 2, 'b'), s(10, 45, 3, 'c')], 'assisted')
+    const assisted = progressSeries([s(8, 50, 1, 1), s(8, 40, 2, 2), s(10, 45, 3, 3)], 'assisted')
     expect(assisted.map((p) => p.topWeight)).toEqual([50, 40, 45])
     expect(assisted.map((p) => p.records)).toEqual([[], ['topWeight'], ['maxReps']])
-    const holds = progressSeries([s(30, 0, 1, 'a'), s(45, 0, 2, 'b')], 'time')
+    const holds = progressSeries([s(30, 0, 1, 1), s(45, 0, 2, 2)], 'time')
     expect(holds.map((p) => p.records)).toEqual([[], ['maxReps']])
   })
 
   it('flags days that set a new record per metric, the first day is a baseline', () => {
-    const pts = progressSeries([s(10, 135, 1, 'a'), s(8, 145, 2, 'b'), s(12, 135, 3, 'c'), s(9, 140, 4, 'd')])
+    const pts = progressSeries([s(10, 135, 1, 1), s(8, 145, 2, 2), s(12, 135, 3, 3), s(9, 140, 4, 4)])
     expect(pts.map((p) => p.records)).toEqual([[], ['topWeight'], ['maxReps'], []])
   })
 })
@@ -170,10 +180,29 @@ describe('search', () => {
   it('finds exercises by the muscles they work, after name matches', () => {
     const names = (q: string) => searchExercises(idx, q).map((e) => e.name)
     expect(names('lats').slice(0, 8)).toContain('Lat Pulldown')
-    expect(names('rear delt')).toContain('Rear Deltoid')
+    expect(names('rear delt')).toContain('Machine Rear Delt Fly')
     expect(names('glute med').slice(0, 5)).toContain('Hip Abductor')
     expect(names('inner thigh')[0]).toBe('Hip Adductor')
     // A name match still beats a muscle match.
     expect(names('bench')[0]).toBe('Bench Press')
+  })
+
+  it('lists name matches, then aliases and target muscles, then muscles worked secondarily', () => {
+    const find = (q: string, done: string[] = []) => {
+      const r = findExercises(SEED_EXERCISES, idx, q, (id) => done.includes(id))
+      return { name: r.byName.map((e) => e.name), keyword: r.byKeyword.map((e) => e.name), secondary: r.bySecondary.map((e) => e.name) }
+    }
+    expect(find('ohp')).toEqual({ name: [], keyword: ['Overhead Press'], secondary: [] })
+    // Word starts and plurals: "tri ext", "triceps" ↔ "tricep"; "lats" isn't "lateral".
+    expect(find('tri ext').name).toEqual(['Cable Overhead Triceps Extension', 'Dumbbell Overhead Triceps Extension', 'EZ-Bar Overhead Triceps Extension', 'Machine Triceps Extension'])
+    expect(find('triceps extension').name).toEqual(find('tricep extension').name)
+    expect(find('lats').name).toEqual(['Iso-Lateral Front Lat Pulldown', 'Lat Pulldown'])
+    expect(find('inner thigh').keyword).toEqual(['Hip Adductor'])
+    expect(find('inner thigh').secondary).toContain('Back Squat')
+    // Done before goes first, then A–Z.
+    expect(find('tricep extension', ['seed:triceps-extension']).name[0]).toBe('Machine Triceps Extension')
+    // Nothing matches word for word: fall back to fuzzy, for typos.
+    expect(find('pulup').keyword).toContain('Pull-Up')
+    expect(find('  ')).toEqual({ name: [], keyword: [], secondary: [] })
   })
 })

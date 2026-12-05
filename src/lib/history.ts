@@ -38,3 +38,26 @@ export function doneFirst<T extends { id: string }>(list: T[], lastAt: (id: stri
   const rest = list.filter((e) => !lastAt(e.id))
   return [...done, ...rest]
 }
+
+export interface RecentWorkout {
+  /** Start of the workout. */
+  workout: number
+  /** Exercises last done in this workout, most recent first. */
+  exercises: Exercise[]
+}
+
+/**
+ * Every exercise you've done, most recently done first, under the workout it was last done in
+ * (newest workout first). `last` gives an exercise's latest set time and its workout, or undefined if never done.
+ */
+export function recentByWorkout(exercises: Exercise[], last: (id: string) => { at: number; workout: number } | undefined): RecentWorkout[] {
+  const done = exercises.filter((e) => last(e.id)).sort((a, b) => last(b.id)!.at - last(a.id)!.at)
+  const out: RecentWorkout[] = []
+  for (const e of done) {
+    const w = last(e.id)!.workout
+    const group = out.find((g) => g.workout === w)
+    if (group) group.exercises.push(e)
+    else out.push({ workout: w, exercises: [e] })
+  }
+  return out.sort((a, b) => b.workout - a.workout)
+}

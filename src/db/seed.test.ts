@@ -38,10 +38,10 @@ describe('built-in library', () => {
   it('splits combination machines into one exercise per movement', () => {
     for (const [a, b] of [
       ['Hip Abductor', 'Hip Adductor'],
-      ['Pectoral Fly', 'Rear Deltoid'],
+      ['Pectoral Fly', 'Machine Rear Delt Fly'],
       ['Leg Extension', 'Seated Leg Curl'],
-      ['Biceps Curl', 'Triceps Extension'],
-      ['Abdominal Crunch', 'Back Extension'],
+      ['Machine Biceps Curl', 'Machine Triceps Extension'],
+      ['Machine Crunch', 'Machine Back Extension'],
     ]) {
       expect(byName(a).id).not.toBe(byName(b).id)
       expect(byName(a).muscles.target).not.toEqual(byName(b).muscles.target)
@@ -55,6 +55,25 @@ describe('built-in library', () => {
     expect(byName('Push-Up').kind).toBe('bodyweight')
     expect(byName('Plank').kind).toBe('time')
     expect(byName('Lunge').kind).toBe('bodyweight')
+  })
+
+  it('names the equipment when a movement comes in several kinds, keeping the old names as aliases', () => {
+    const family = (words: string) => SEED_EXERCISES.filter((e) => e.name.includes(words)).map((e) => [e.name, e.equipment])
+    expect(family('Overhead Triceps Extension')).toEqual([
+      ['Cable Overhead Triceps Extension', 'cable'],
+      ['Dumbbell Overhead Triceps Extension', 'dumbbell'],
+      ['EZ-Bar Overhead Triceps Extension', 'barbell'],
+    ])
+    expect(family('Triceps Kickback')).toEqual([
+      ['Dumbbell Triceps Kickback', 'dumbbell'],
+      ['Cable Triceps Kickback', 'cable'],
+    ])
+    expect(family('Preacher Curl').map(([n]) => n)).toEqual(['Preacher Curl', 'Dumbbell Preacher Curl', 'Machine Preacher Curl', 'Hammer Preacher Curl'])
+    // Renamed built-ins keep their ids (sets reference them) and answer to their old names.
+    expect(byName('Machine Triceps Extension')).toMatchObject({ id: 'seed:triceps-extension', aliases: expect.arrayContaining(['triceps extension']) })
+    expect(byName('Triceps Pushdown')).toMatchObject({ id: 'seed:tricep-pushdown', aliases: expect.arrayContaining(['tricep pushdown']) })
+    // One spelling: Triceps.
+    expect(SEED_EXERCISES.filter((e) => /\bTricep\b/.test(e.name)).map((e) => e.name)).toEqual([])
   })
 
   it('puts every exercise in exactly one group of each split', () => {

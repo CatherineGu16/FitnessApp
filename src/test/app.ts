@@ -5,7 +5,7 @@ import { useUI } from '../store/ui'
 
 /** Fresh database, default view and the home screen, before each test. */
 export async function resetApp() {
-  useUI.setState({ split: 'bodyPart', group: null })
+  useUI.setState({ split: 'bodyPart', group: null, holdMode: 'manual' })
   await db.delete()
   await db.open()
   window.location.hash = '#/'
@@ -34,5 +34,8 @@ export async function history() {
   await pastSet('seed:back-squat', 5, 185, 5)
 }
 
-/** The "Today" list inside an exercise flyout. */
-export const todayIn = async (flyout: HTMLElement) => (await within(flyout).findByRole('heading', { name: 'Today' })).parentElement!
+/** The "This workout" list inside an exercise flyout. */
+export const todayIn = async (flyout: HTMLElement) => (await within(flyout).findByRole('heading', { name: 'This workout' })).parentElement!
+
+/** The Log button, whose label names the set it logs ("Log 135 lb × 8"); not the "Log for an earlier day" link. */
+export const LOG = /^Log (?!for an earlier day)/

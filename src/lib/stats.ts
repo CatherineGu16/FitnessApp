@@ -3,7 +3,7 @@ import { displayWeight } from './units'
 
 export type SetLike = Pick<SetEntry, 'reps' | 'weight' | 'unit' | 'performedAt'>
 
-/** Local calendar day ("2026-11-30"). A workout is everything logged on one day. */
+/** Local calendar day ("2026-11-30"), midnight to midnight. Used for dates; workouts are grouped by time (below). */
 export function dayKey(t: number): string {
   const d = new Date(t)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -23,19 +23,54 @@ export function shiftDay(day: string, n: number): string {
   return dayKey(new Date(y, m - 1, d + n, 12).getTime())
 }
 
-/** A set expressed in the user's display unit. */
+// ---------- Workouts ----------
+
+/** Sets less than this far apart (across every exercise) belong to the same workout. */
+export const WORKOUT_GAP = 60 * 60 * 1000
+
+/**
+ * When each workout started, oldest first: a set more than WORKOUT_GAP after the one before it (in
+ * any exercise) starts a new workout. So a session that runs past midnight stays one workout, and
+ * a morning and an evening session on one day are two.
+ */
+export function workoutStarts(times: number[]): number[] {
+  const sorted = [...times].sort((a, b) => a - b)
+  const starts: number[] = []
+  sorted.forEach((t, i) => {
+    if (i === 0 || t - sorted[i - 1] > WORKOUT_GAP) starts.push(t)
+  })
+  return starts
+}
+
+/** The start of the workout a set at `t` belongs to (`t` itself when `starts` doesn't cover it). */
+export function workoutOf(t: number, starts: number[]): number {
+  let lo = 0
+  let hi = starts.length - 1
+  let found = t
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (starts[mid] <= t) {
+      found = starts[mid]
+      lo = mid + 1
+    } else hi = mid - 1
+  }
+  return found
+}
+
+/** A set expressed in the user's display unit, tagged with the workout it belongs to. */
 export interface NormSet {
   reps: number
   weight: number
   performedAt: number
-  day: string
+  /** Start time of its workout (see workoutStarts). */
+  workout: number
 }
 
-export const norm = (s: SetLike, unit: Unit): NormSet => ({
+export const norm = (s: SetLike, unit: Unit, starts: number[] = []): NormSet => ({
   reps: s.reps,
   weight: displayWeight(s.weight, s.unit, unit),
   performedAt: s.performedAt,
-  day: dayKey(s.performedAt),
+  workout: workoutOf(s.performedAt, starts),
 })
 
 /**
@@ -49,7 +84,7 @@ export function load(weight: number, kind: ExerciseKind = 'weight'): number {
 /**
  * The best set, ranked by weight: heaviest first (least assistance for assisted exercises), ties go
  * to more reps. Free bodyweight sets (no added weight) all tie on weight, so they rank by reps;
- * timed holds rank by duration. Used for both "Last" (within a day) and "Best" (all time).
+ * timed holds rank by duration. Used for both "Last" (within a workout) and "Best" (all time).
  */
 export function topSet<T extends { weight: number; reps: number }>(sets: T[], kind: ExerciseKind = 'weight'): T | undefined {
   let best: T | undefined
@@ -60,18 +95,12 @@ export function topSet<T extends { weight: number; reps: number }>(sets: T[], ki
   return best
 }
 
-/** Sets from the most recent day this exercise was done, optionally skipping one day (today). */
-export function lastDaySets<T extends { performedAt: number }>(sets: T[], excludeDay?: string): T[] {
-  let latest: string | undefined
-  let latestAt = -Infinity
-  for (const s of sets) {
-    const d = dayKey(s.performedAt)
-    if (d === excludeDay || s.performedAt <= latestAt) continue
-    latest = d
-    latestAt = s.performedAt
-  }
-  if (!latest) return []
-  return sets.filter((s) => dayKey(s.performedAt) === latest).sort((a, b) => a.performedAt - b.performedAt)
+/** Sets from the most recent workout this exercise was done in, in order, optionally skipping one (the current workout). */
+export function lastWorkoutSets<T extends { performedAt: number; workout: number }>(sets: T[], exclude?: number | null): T[] {
+  let latest: number | undefined
+  for (const s of sets) if (s.workout !== exclude && (latest === undefined || s.workout > latest)) latest = s.workout
+  if (latest === undefined) return []
+  return sets.filter((s) => s.workout === latest).sort((a, b) => a.performedAt - b.performedAt)
 }
 
 export interface Records {
@@ -165,30 +194,31 @@ export function detectPRs(set: NormSet, previous: NormSet[], kind: ExerciseKind 
 
 export interface ProgressPoint {
   date: number
-  day: string
-  /** Heaviest weight that day, or least assistance for assisted exercises. */
+  /** Start of the workout this point stands for. */
+  workout: number
+  /** Heaviest weight that workout, or least assistance for assisted exercises. */
   topWeight: number
   maxReps: number
-  /** Metrics on which this day beat every earlier one. The first day is a baseline, not a record. */
+  /** Metrics on which this workout beat every earlier one. The first day is a baseline, not a record. */
   records: Metric[]
 }
 
 const METRICS = ['topWeight', 'maxReps'] as const
 
-/** One point per day, oldest first. */
+/** One point per workout, oldest first. */
 export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): ProgressPoint[] {
   // Assisted top weight is the least assistance, so a record there is a new low.
   const better = (m: Metric, v: number, prev: number[]) =>
     m === 'topWeight' && kind === 'assisted' ? v < Math.min(...prev) : v > 0 && v > Math.max(...prev)
-  const byDay = new Map<string, NormSet[]>()
+  const byWorkout = new Map<number, NormSet[]>()
   for (const s of sets) {
-    const list = byDay.get(s.day)
+    const list = byWorkout.get(s.workout)
     if (list) list.push(s)
-    else byDay.set(s.day, [s])
+    else byWorkout.set(s.workout, [s])
   }
-  return [...byDay.entries()]
-    .map(([day, list]) => ({
-      day,
+  return [...byWorkout.entries()]
+    .map(([workout, list]) => ({
+      workout,
       date: Math.min(...list.map((s) => s.performedAt)),
       topWeight: kind === 'assisted' ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
       maxReps: Math.max(...list.map((s) => s.reps)),

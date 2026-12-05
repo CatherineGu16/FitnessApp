@@ -212,9 +212,29 @@ Audit of the app from a phone-in-the-gym point of view. Checked items are done.
 ### Priority 3 — polish and accessibility
 - [x] **Small tap targets.** History set chips, "+ Add weight", the chips and the Split dropdown (plus Back to today, Merge, muscle chips, backup buttons and the GitHub setup toggle) are now at least 44 px.
 - [x] **Tiny labels.** Uppercase labels ("LAST", "BEST", section headers, stepper labels) use one `label` style: 13 px, in a new `text-label` colour brighter than muted. Record names went from 11 to 12 px.
-- [x] **No timer for timed holds.** Timed exercises get "Start timer" under the Seconds stepper: a big m:ss clock, Cancel, and "Stop & log", which logs the seconds held and leaves them in the stepper. The screen is kept awake while it runs (Wake Lock, where supported). Not offered when logging for an earlier day.
+- [x] **No timer for timed holds.** Timed exercises have an "Enter time | Timer" switch (remembered on the device), and show one or the other. Enter time: a min : sec field (two number-pad boxes, ±5 s; 75 seconds rolls over to 1:15). Timer: a big m:ss clock, with Start timer in the pinned footer, then Cancel / Stop & log, which logs the seconds held. The switch is locked while the clock runs, and the screen is kept awake (Wake Lock, where supported). Logging for an earlier day is always typed in. Every hold time now reads min:sec ("0:45", not "45s").
 - [x] **Closing the exercise panel is a reach.** Swipe right anywhere on the panel to close it (same rules as the chip swipe; swipes inside an edit sheet opened from it don't count).
 - [x] **Zoom is disabled** (by request). Kept; the larger labels and targets above offset most of the cost.
 
 ### From feedback
 - [x] **Sync status is a dot** in the header: green when everything is backed up, red otherwise (changes pending, saving — pulsing — offline, error, or no backup set up). Its label and tooltip carry the words; tapping still opens sync settings.
+
+## Workouts by time, Recents, search (2026-12-04)
+
+**Workouts.** A workout is no longer a calendar day: sets less than an hour apart, across every exercise, are one workout (`workoutStarts`, `WORKOUT_GAP`). A session past midnight stays one workout; a morning and an evening session are two. The workout in progress ends an hour after its last set and becomes "Last". "Last", "Start with", the prefill, "This workout" (was "Today"), the chart (one point per workout) and history (one row per workout) all use it. Dates still run midnight to midnight, and times show on the 24-hour clock ("18:42") in history and on Recents.
+
+**Recents.** The home "All" chip is now "Recents": every exercise you've done, most recently done first, under the workout it was last done in (date on the left, 24-hour start time on the right).
+
+**Split in Settings.** The split dropdown moved from the home header to Settings → Home list → Workout split; home shows only its chips.
+
+**Search.** Results float over the list (they no longer push it down), and the field has a ✕ (Escape clears it too). Order: name matches (every word typed starts a word of the name; plurals match, so "triceps" finds "Tricep", but "lats" doesn't find "Lateral"), then other matches (an alias like "ohp", or a target muscle), then exercises that only work the muscle secondarily ("Also works it"). Within each group, done before first, then A–Z. Fuzzy matching is only a fallback for typos ("pulup").
+
+**Time entry.** Timed sets use one m:ss field that fills from the right, like a timer app (type 1, 3, 0 → 1:30; backspace drops the last digit; 0:90 becomes 1:30 when you leave the field), with ±5 s buttons.
+
+**Log button.** Moved from the pinned bottom bar to right under the steppers in the logging card, and it names the set it will log ("Log 135 lb × 8", "Log 1:05", "… for Yesterday"). The hold timer's Start / Stop & log sit in the same place.
+
+## Equipment variations (2026-12-04)
+
+Where a movement comes in several kinds of equipment, each version leads with its equipment, and the barbell classic keeps the usual name: Cable / Dumbbell / EZ-Bar Overhead Triceps Extension and Machine Triceps Extension; Dumbbell / Cable Triceps Kickback; Skull Crusher and Dumbbell Skull Crusher; Preacher Curl and Dumbbell / Machine Preacher Curl; Dumbbell / Cable Hammer Curl; Machine Biceps Curl; Dumbbell / Machine / Cable Lateral Raise; Dumbbell / Cable Front Raise; Dumbbell / Machine / Cable Rear Delt Fly; Upright Row and Cable Upright Row; Machine Chest Press, Incline Chest Press, Shoulder Press, Pullover, Seated Row, Back Extension, Calf Raise, Crunch; Cable Seated Row, Cable Single-Arm Row; Dumbbell Romanian Deadlift. "Triceps" is spelled one way. Old and placard names stay as aliases, so search still finds them. Renamed exercises keep their ids, so logged sets stay attached. New: Cable Front Raise, Cable Upright Row, Cable Hammer Curl, Dumbbell and Machine Preacher Curl, EZ-Bar Overhead Triceps Extension, Dumbbell Skull Crusher, Cable Triceps Kickback.
+
+Upgrade (Dexie v6, same rule as v5): untouched built-ins take the new names, edited ones keep the user's version, new ones are added. Sync can't revert a rename: when the dates tie, the device keeps its own copy.

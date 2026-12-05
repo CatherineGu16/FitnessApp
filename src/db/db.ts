@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import { normalizeExercise } from './legacy'
 import { SEED_EXERCISES } from './seed'
 import type { Exercise, LocalEntry, OutboxEntry, SetEntry, Settings } from './types'
@@ -50,25 +50,32 @@ export class FitnessDB extends Dexie {
     // Muscles and equipment, and a much larger built-in library. Untouched built-ins take the new
     // definitions (some names were clarified; ids never change); edited ones keep the user's edits
     // and only gain the missing fields.
-    this.version(5)
-      .stores({})
-      .upgrade(async (tx) => {
-        const table = tx.table('exercises')
-        const existing = new Map((await table.toArray()).map((e: Exercise) => [e.id, e]))
-        for (const seed of SEED_EXERCISES) {
-          const cur = existing.get(seed.id)
-          if (!cur || cur.updatedAt === 0) await table.put(seed)
-        }
-        await table.toCollection().modify((e) => {
-          Object.assign(e, normalizeExercise(e))
-        })
-      })
+    this.version(5).stores({}).upgrade(refreshBuiltIns)
+    // Equipment-first names where a movement comes in several kinds of equipment, plus the missing
+    // variations (cable / dumbbell / machine). Same rule as v5: untouched built-ins are renamed, ids stay.
+    this.version(6).stores({}).upgrade(refreshBuiltIns)
 
     this.on('populate', (tx) => {
       tx.table('exercises').bulkAdd(SEED_EXERCISES)
       tx.table('settings').add(DEFAULT_SETTINGS)
     })
   }
+}
+
+/**
+ * Bring the built-in library up to date: untouched built-ins (updatedAt 0) take the current
+ * definitions, ones the user edited keep their edits and only gain missing fields, new ones are added.
+ */
+async function refreshBuiltIns(tx: Transaction) {
+  const table = tx.table('exercises')
+  const existing = new Map((await table.toArray()).map((e: Exercise) => [e.id, e]))
+  for (const seed of SEED_EXERCISES) {
+    const cur = existing.get(seed.id)
+    if (!cur || cur.updatedAt === 0) await table.put(seed)
+  }
+  await table.toCollection().modify((e) => {
+    Object.assign(e, normalizeExercise(e))
+  })
 }
 
 export const db = new FitnessDB()

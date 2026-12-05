@@ -104,6 +104,82 @@ export function Stepper({
 }
 
 /**
+ * Stepper for a hold time, in one min:sec field that fills from the right like a timer app: type
+ * 1, 3, 0 for 1:30; backspace takes the last digit off. It opens the number pad (no colon needed).
+ * Seconds over 59 ("0:90") roll into minutes when you leave the field; ± steps by `step` seconds.
+ */
+export function DurationStepper({
+  value,
+  onChange,
+  step,
+  min = 1,
+  max = 1000,
+}: {
+  value: number
+  onChange: (sec: number) => void
+  step: number
+  min?: number
+  max?: number
+}) {
+  const [digits, setDigits] = useState(() => toDigits(value))
+  const editing = useRef(false)
+  useEffect(() => {
+    if (!editing.current) setDigits(toDigits(value))
+  }, [value])
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v)))
+  const bump = (d: number) => onChange(clamp(value + d))
+  const padded = digits.padStart(3, '0')
+  const text = `${Number(padded.slice(0, -2))}:${padded.slice(-2)}`
+  return (
+    <div className="flex-1">
+      <div className="label mb-1 text-center text-label">Time</div>
+      <div className="flex items-center rounded-2xl bg-surface-2">
+        <button aria-label="Decrease time" className="tap grid h-14 w-12 shrink-0 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(-step)}>
+          <MinusIcon />
+        </button>
+        <input
+          aria-label="Time"
+          aria-description="minutes and seconds"
+          type="text"
+          inputMode="numeric"
+          className="h-14 w-full min-w-0 flex-1 bg-transparent text-center text-2xl font-bold tabular-nums caret-transparent outline-none"
+          value={text}
+          onFocus={(e) => {
+            editing.current = true
+            e.target.select()
+          }}
+          onChange={(e) => {
+            // Whatever was typed or deleted, keep the digits; leading zeros don't count. With the whole
+            // field selected (on focus) the first digit replaces it.
+            const next = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(-4)
+            setDigits(next)
+            const n = next.padStart(3, '0')
+            const total = Number(n.slice(0, -2)) * 60 + Number(n.slice(-2))
+            if (next) onChange(clamp(total))
+          }}
+          onSelect={(e) => {
+            // Digits always go in at the right: keep either the whole field selected or the caret at the end.
+            const el = e.currentTarget
+            const end = el.value.length
+            if (el.selectionEnd !== end || (el.selectionStart !== 0 && el.selectionStart !== end)) el.setSelectionRange(end, end)
+          }}
+          onBlur={() => {
+            editing.current = false
+            setDigits(toDigits(value))
+          }}
+        />
+        <button aria-label="Increase time" className="tap grid h-14 w-12 shrink-0 place-items-center rounded-2xl hover:bg-line" onClick={() => bump(step)}>
+          <PlusIcon />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Seconds as the digits a timer field shows: 90 → "130" (1:30). */
+const toDigits = (sec: number) => String(Math.floor(sec / 60) * 100 + (sec % 60))
+
+/**
  * The part of the screen you can actually see: on iPhone the keyboard shrinks it and can scroll it,
  * which would otherwise push a fixed sheet's header up under the status bar. Overlays size and place
  * themselves to it. Falls back to the full window where `visualViewport` isn't available.

@@ -75,6 +75,39 @@ describe('schema upgrade', () => {
     upgraded.close()
     await Dexie.delete(name)
   })
+
+  it('v6 renames untouched built-ins to equipment-first names and adds the new variations', async () => {
+    const name = 'fitness-upgrade-v6-test'
+    await Dexie.delete(name)
+    // A database as version 5 left it: old names, one of them edited by the user, and a logged set.
+    const old = new Dexie(name)
+    old.version(5).stores({
+      exercises: 'id, name, subGroup, movement, updatedAt',
+      sets: 'id, exerciseId, performedAt, updatedAt, [exerciseId+performedAt]',
+      sessions: 'id, status, startedAt, updatedAt',
+      templates: 'id, name, updatedAt',
+      settings: 'id',
+      outbox: '[table+recordId], queuedAt',
+      local: 'key',
+    })
+    const seed = (id: string) => SEED_EXERCISES.find((e) => e.id === id)!
+    await old.table('exercises').bulkAdd([
+      { ...seed('seed:triceps-extension'), name: 'Triceps Extension' },
+      { ...seed('seed:overhead-tricep-extension'), name: 'Overhead Tricep Extension' },
+      { ...seed('seed:biceps-curl'), name: 'My Curl Machine', updatedAt: 7 },
+    ])
+    await old.table('sets').add({ id: 's1', exerciseId: 'seed:triceps-extension', performedAt: 1, reps: 10, weight: 50, unit: 'lb', updatedAt: 1, deleted: false })
+    old.close()
+
+    const upgraded = new FitnessDB(name)
+    expect((await upgraded.exercises.get('seed:triceps-extension'))?.name).toBe('Machine Triceps Extension')
+    expect((await upgraded.exercises.get('seed:overhead-tricep-extension'))?.name).toBe('Dumbbell Overhead Triceps Extension')
+    expect((await upgraded.exercises.get('seed:biceps-curl'))?.name).toBe('My Curl Machine')
+    expect((await upgraded.exercises.get('seed:cable-triceps-kickback'))?.equipment).toBe('cable')
+    expect((await upgraded.sets.get('s1'))?.exerciseId).toBe('seed:triceps-extension')
+    upgraded.close()
+    await Dexie.delete(name)
+  })
 })
 
 describe('exercises', () => {

@@ -35,7 +35,7 @@ export function ExerciseRow({
           {group && <span className="shrink-0 text-xs text-muted">{group}</span>}
           {doneNow > 0 && (
             <span className="shrink-0 rounded-full bg-accent/15 px-2 text-xs font-semibold text-accent">
-              {doneNow} {doneNow === 1 ? 'set' : 'sets'} today
+              {doneNow} {doneNow === 1 ? 'set' : 'sets'} now
             </span>
           )}
         </div>

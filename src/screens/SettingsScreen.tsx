@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { ChevronIcon } from '../components/Icons'
 import { PageHeader, Segmented, Stepper } from '../components/ui'
 import { updateSettings } from '../db/repo'
+import { SPLITS, type SplitKey } from '../db/taxonomy'
 import type { Unit } from '../db/types'
 import { useSettings } from '../hooks/data'
 import { REP_RANGE_WIDTH, repRange } from '../lib/stats'
@@ -15,7 +16,7 @@ import { SyncSettings } from './settings/SyncSettings'
 
 export function SettingsScreen() {
   const settings = useSettings()
-  const { theme, setTheme } = useUI()
+  const { theme, setTheme, split, setSplit } = useUI()
   const { hash, key } = useLocation()
   const navigate = useNavigate()
   const syncRef = useRef<HTMLDivElement>(null)
@@ -66,6 +67,18 @@ export function SettingsScreen() {
             />
           </div>
         </div>
+      </Group>
+
+      <Group title="Home list">
+        <Row label="Workout split" sub="Which chips the home list offers">
+          <select aria-label="Workout split" className="input w-auto min-w-44" value={split} onChange={(e) => setSplit(e.target.value as SplitKey)}>
+            {SPLITS.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Row>
       </Group>
 
       <Group title="Appearance">

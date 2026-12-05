@@ -8,9 +8,9 @@ import { Empty, PageHeader } from '../components/ui'
 import { db } from '../db/db'
 import { toggleFavorite } from '../db/repo'
 import type { SetEntry } from '../db/types'
-import { summarize, useExercise, useSettings, useToday } from '../hooks/data'
+import { summarize, useAllSets, useExercise, useSettings, useToday, useWorkouts } from '../hooks/data'
 import { useCloseExercise } from '../hooks/navigation'
-import { dayKey } from '../lib/stats'
+import { workoutOf } from '../lib/stats'
 import { attempt } from '../store/ui'
 import { ExerciseInfo } from './exercise/ExerciseInfo'
 import { GlanceCard } from './exercise/GlanceCard'
@@ -34,7 +34,10 @@ export function ExerciseDetail() {
       (await db.sets.where('[exerciseId+performedAt]').between([id, -Infinity], [id, Infinity]).toArray()).filter((s) => !s.deleted),
     [id],
   )
-  const summary = useMemo(() => (ex && rawSets ? summarize(ex, rawSets, settings, today) : undefined), [ex, rawSets, settings, today])
+  // Workouts span every exercise, so they're worked out from all sets.
+  const allSets = useAllSets()
+  const workouts = useWorkouts(allSets)
+  const summary = useMemo(() => (ex && rawSets ? summarize(ex, rawSets, settings, workouts) : undefined), [ex, rawSets, settings, workouts])
   const [editing, setEditing] = useState<SetEntry | null>(null)
   const [editingExercise, setEditingExercise] = useState(false)
 
@@ -48,11 +51,11 @@ export function ExerciseDetail() {
         </Empty>
       </div>
     )
-  if (ex === undefined || rawSets === undefined || !summary) return <div className="p-4 text-muted">Loading…</div>
+  if (ex === undefined || rawSets === undefined || allSets === undefined || !summary) return <div className="p-4 text-muted">Loading…</div>
 
   const { unit } = settings
   const kind = ex.kind
-  const isToday = (s: SetEntry) => dayKey(s.performedAt) === today
+  const inCurrent = (s: SetEntry) => workouts.current !== null && workoutOf(s.performedAt, workouts.starts) === workouts.current
 
   return (
     <div>
@@ -82,10 +85,10 @@ export function ExerciseDetail() {
       <ExerciseInfo ex={ex} />
       <GlanceCard summary={summary} kind={kind} unit={unit} step={settings.weightStep[unit]} />
       <SetLogger key={`${ex.id}|${unit}`} ex={ex} summary={summary} settings={settings} today={today} />
-      <TodaySets sets={rawSets.filter(isToday)} kind={kind} unit={unit} onEdit={setEditing} />
+      <TodaySets sets={rawSets.filter(inCurrent)} kind={kind} unit={unit} onEdit={setEditing} />
       <RecordsCard sets={summary.all} kind={kind} unit={unit} />
       <ProgressCard sets={summary.all} kind={kind} unit={unit} />
-      <HistoryList sets={rawSets.filter((s) => !isToday(s))} kind={kind} unit={unit} onEdit={setEditing} />
+      <HistoryList starts={workouts.starts} sets={rawSets.filter((s) => !inCurrent(s))} kind={kind} unit={unit} onEdit={setEditing} />
 
       <SetEditorSheet set={editing} settings={settings} kind={kind} onClose={() => setEditing(null)} />
       <EditExerciseSheet open={editingExercise} exercise={ex} onClose={() => setEditingExercise(false)} />

@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import type { ExerciseKind, Unit } from '../db/types'
 import { HOLD_STEP } from '../lib/stats'
-import { Stepper } from './ui'
+import { DurationStepper, Stepper } from './ui'
 
 /**
  * The inputs for one set, shaped by how the exercise is measured:
  *   weight      → weight + reps
  *   bodyweight  → reps, with "+ Add weight" for weighted variations
  *   assisted    → assistance + reps
- *   time        → seconds (stored in `reps`)
+ *   time        → min : sec (stored in `reps` as seconds)
  */
 export function SetInputs({
   kind,
@@ -29,7 +29,7 @@ export function SetInputs({
 }) {
   const [addingWeight, setAddingWeight] = useState(false)
 
-  if (kind === 'time') return <Stepper label="Seconds" value={reps} onChange={onReps} step={HOLD_STEP} min={1} max={1000} integer />
+  if (kind === 'time') return <DurationStepper value={reps} onChange={onReps} step={HOLD_STEP} />
 
   const repsStepper = <Stepper label="Reps" value={reps} onChange={onReps} step={1} min={1} max={1000} integer />
   // A prefilled weighted set must stay visible, so a non-zero weight always shows the field.

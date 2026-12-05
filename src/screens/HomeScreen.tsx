@@ -3,24 +3,33 @@ import { Link, Outlet, useNavigate, useParams } from 'react-router'
 import { EditExerciseSheet } from '../components/EditExerciseSheet'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { ExerciseRow } from '../components/ExerciseRow'
-import { ChevronIcon, GearIcon, PlusIcon } from '../components/Icons'
+import { GearIcon, PlusIcon } from '../components/Icons'
 import { Flyout, PageHeader, SyncPill } from '../components/ui'
-import { AREA_BY_KEY, SPLIT_BY_KEY, SPLITS, SUB_GROUP_LABELS, type SplitKey } from '../db/taxonomy'
+import { AREA_BY_KEY, SPLIT_BY_KEY, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { AreaKey, Exercise } from '../db/types'
 import { useAllSets, useExercises, useSettings, useSummaries } from '../hooks/data'
 import { useHorizontalSwipe } from '../hooks/gestures'
 import { useCloseExercise } from '../hooks/navigation'
-import { formatDaysAgo } from '../lib/format'
-import { doneByGroup, untried } from '../lib/history'
+import { formatDate, formatDaysAgo, formatTime } from '../lib/format'
+import { doneByGroup, recentByWorkout, untried } from '../lib/history'
 import { useUI } from '../store/ui'
 
 const headerButton = 'tap grid place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg'
 const BODY_AREAS = SPLIT_BY_KEY.bodyPart.groups
 
+/** A titled card of exercise rows; `aside` sits at the right of the heading (a time, or how long ago). */
+interface Section {
+  key: string
+  label: string
+  aside: string
+  exercises: Exercise[]
+}
+
 /**
  * Home = pinned exercises, then every exercise you've done, most recent first, with your last
- * workout and best on each row. The split selector (Body part, Push/Pull/Legs, Upper/Lower, Arnold)
- * and its chips narrow the list to one training day: "All" shows a section per group; a chip shows
+ * workout and best on each row. The chips of the split picked in Settings (Body part, Push/Pull/Legs,
+ * Upper/Lower, Arnold) narrow the list to one training day: "Recents" lists everything by when it was
+ * last done, under that workout's date and start time; a chip shows
  * that group by body area, plus its exercises you haven't tried. Tapping a row, or picking any
  * exercise from search, opens its details in a flyout over this list.
  */
@@ -32,7 +41,7 @@ export function HomeScreen() {
   const sets = useAllSets()
   const settings = useSettings()
   const summaries = useSummaries(exercises, sets, settings)
-  const { split: splitKey, group: groupKey, setSplit, setGroup } = useUI()
+  const { split: splitKey, group: groupKey, setGroup } = useUI()
   const [adding, setAdding] = useState(false)
   // Which side the list slides in from after a chip change (matches where the new chip sits).
   const [enterFrom, setEnterFrom] = useState<'left' | 'right' | null>(null)
@@ -41,7 +50,7 @@ export function HomeScreen() {
 
   const split = SPLIT_BY_KEY[splitKey] ?? SPLIT_BY_KEY.bodyPart
   const group = split.groups.find((g) => g.key === groupKey)
-  const chips = [{ key: null as string | null, label: 'All' }, ...split.groups.map((g) => ({ key: g.key as string | null, label: g.label }))]
+  const chips = [{ key: null as string | null, label: 'Recents' }, ...split.groups.map((g) => ({ key: g.key as string | null, label: g.label }))]
   const current = chips.findIndex((c) => c.key === (group?.key ?? null))
 
   /** Show another chip's list: tapped, or swiped to (left = next chip, right = previous; no wrap-around). */
@@ -61,10 +70,24 @@ export function HomeScreen() {
   const view = useMemo(() => {
     const all = exercises ?? []
     const lastAt = (exId: string) => summaries.get(exId)?.usage.lastAt || undefined
-    if (!group) return { sections: doneByGroup(all, split.groups, lastAt), untried: [] as Exercise[] }
+    if (!group) {
+      // Recents: everything you've done, most recently done first, under the workout it was last done in.
+      const last = (exId: string) => {
+        const latest = summaries.get(exId)?.all.at(-1)
+        return latest && { at: latest.performedAt, workout: latest.workout }
+      }
+      const sections: Section[] = recentByWorkout(all, last).map((w) => ({
+        key: `w${w.workout}`,
+        label: formatDate(w.workout),
+        aside: formatTime(w.workout),
+        exercises: w.exercises,
+      }))
+      return { sections, untried: [] as Exercise[] }
+    }
     // One group: show it by body area, plus what you haven't tried in it yet.
-    return { sections: doneByGroup(all.filter(group.matches), BODY_AREAS, lastAt), untried: untried(all, group.matches, lastAt) }
-  }, [exercises, summaries, split, group])
+    const sections: Section[] = doneByGroup(all.filter(group.matches), BODY_AREAS, lastAt).map((g) => ({ ...g, aside: formatDaysAgo(g.lastAt) }))
+    return { sections, untried: untried(all, group.matches, lastAt) }
+  }, [exercises, summaries, group])
   const pinned = useMemo(
     () => (exercises ?? []).filter((e) => e.isFavorite && (!group || group.matches(e))).sort((a, b) => a.name.localeCompare(b.name)),
     [exercises, group],
@@ -103,46 +126,26 @@ export function HomeScreen() {
         }
       >
         <ExercisePicker exercises={exercises} onPick={open} />
-        {/* The split dropdown stays put; only the chips beside it scroll sideways. */}
-        <div className="mt-2 flex items-center gap-2 pb-1">
-          <label className="relative shrink-0">
-            <select
-              aria-label="Split"
-              value={split.key}
-              onChange={(e) => {
-                setEnterFrom(null)
-                setSplit(e.target.value as SplitKey)
-              }}
-              className="min-h-11 appearance-none rounded-full border border-line bg-surface py-0 pr-8 pl-3 text-sm font-semibold transition-colors hover:bg-surface-2"
+        {/* The chips for the split chosen in Settings; they scroll sideways when they don't fit. */}
+        <div
+          ref={chipRowRef}
+          role="radiogroup"
+          aria-label="Show"
+          className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1"
+        >
+          {chips.map((c, i) => (
+            <button
+              key={c.label}
+              role="radio"
+              aria-checked={(group?.key ?? null) === c.key}
+              onClick={() => selectChip(i)}
+              className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold transition-colors ${
+                (group?.key ?? null) === c.key ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:bg-line hover:text-fg'
+              }`}
             >
-              {SPLITS.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <ChevronIcon dir="down" width={14} height={14} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
-          </label>
-          <div
-            ref={chipRowRef}
-            role="radiogroup"
-            aria-label="Show"
-            className="no-scrollbar -mr-4 flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pr-4"
-          >
-            {chips.map((c, i) => (
-              <button
-                key={c.label}
-                role="radio"
-                aria-checked={(group?.key ?? null) === c.key}
-                onClick={() => selectChip(i)}
-                className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold transition-colors ${
-                  (group?.key ?? null) === c.key ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:bg-line hover:text-fg'
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
+              {c.label}
+            </button>
+          ))}
         </div>
       </PageHeader>
 
@@ -165,7 +168,7 @@ export function HomeScreen() {
             <section key={s.key} aria-label={s.label} className="mb-4">
               <h2 className="mb-2 flex items-baseline justify-between label text-label">
                 <span>{s.label}</span>
-                <span className="font-normal normal-case tracking-normal">{formatDaysAgo(s.lastAt)}</span>
+                <span className="font-normal normal-case tracking-normal tabular-nums">{s.aside}</span>
               </h2>
               <div className="card overflow-hidden">{rows(s.exercises, s.label)}</div>
             </section>
