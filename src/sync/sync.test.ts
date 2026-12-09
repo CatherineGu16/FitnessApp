@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/db'
+import { acceptIncoming } from '../db/incoming'
 import * as repo from '../db/repo'
 import type { SyncConfig } from './credentials'
 import { connect, disconnect, syncOnce, useSync } from './engine'
 import { parse, setFileFor } from './files'
 import { ConflictError, fromBase64, GitHubClient, toBase64, type RemoteFile } from './github'
-import { mergeRecords } from './merge'
 
 /** In-memory stand-in for a GitHub repo's Contents API. */
 class FakeRemote {
@@ -205,9 +205,9 @@ describe('syncOnce', () => {
   })
 })
 
-describe('mergeRecords', () => {
+describe('acceptIncoming', () => {
   it('ignores malformed records', async () => {
-    const res = await mergeRecords('sets', [{ id: 'x' }, null, 'str', { id: 'y', updatedAt: 5 }])
+    const res = await acceptIncoming('sets', [{ id: 'x' }, null, 'str', { id: 'y', updatedAt: 5 }])
     expect(res).toEqual({ applied: [], invalid: 4 })
   })
 })

@@ -1,7 +1,11 @@
-import { db } from '../db/db'
-import { normalizeExercise } from '../db/legacy'
-import { observeTimestamp } from '../db/repo'
-import type { SyncedTable } from '../db/types'
+/**
+ * Pulling records in from elsewhere (the sync repo, or a backup file) into the local database. Every
+ * pull goes through acceptIncoming, so the rules that must hold afterwards are applied once, here.
+ */
+import { db } from './db'
+import { normalizeExercise } from './legacy'
+import { enqueue, observeTimestamp, remapMergedSets } from './repo'
+import type { SyncedTable } from './types'
 
 type Rec = { id: string; updatedAt: number; [k: string]: unknown }
 
@@ -21,14 +25,15 @@ function isValidRecord(table: SyncedTable, r: unknown): r is Rec {
 }
 
 /**
- * Merge incoming records into the local table: last write wins by `updatedAt`, ties keep local.
- * Returns the ids that were taken from `incoming`. With `enqueue`, accepted records are queued for
- * sync (used by backup import); records arriving *from* the remote are not.
+ * Pull records into the local table: last write wins by `updatedAt`, ties keep local. Returns the ids
+ * taken from `incoming`. With `queueForSync`, accepted records are queued to go up (a backup import);
+ * records pulled *from* the remote are not. Afterwards, sets that point at an exercise merged on
+ * another device are moved to where it was merged.
  */
-export async function mergeRecords(
+export async function acceptIncoming(
   table: SyncedTable,
   incoming: unknown[],
-  opts: { enqueue?: boolean } = {},
+  opts: { queueForSync?: boolean } = {},
 ): Promise<{ applied: string[]; invalid: number }> {
   const valid = (incoming.filter((r) => isValidRecord(table, r)) as Rec[]).map((r) => (table === 'exercises' ? normalizeExercise(r) : r))
   const applied: string[] = []
@@ -39,8 +44,9 @@ export async function mergeRecords(
       if (local && local.updatedAt >= r.updatedAt) continue
       await db.table(table).put(r)
       applied.push(r.id)
-      if (opts.enqueue) await db.outbox.put({ table, recordId: r.id, queuedAt: Date.now(), attempts: 0 })
+      if (opts.queueForSync) await enqueue(table, r.id)
     }
   })
+  if (applied.length > 0 && table !== 'settings') await remapMergedSets()
   return { applied, invalid: incoming.length - valid.length }
 }

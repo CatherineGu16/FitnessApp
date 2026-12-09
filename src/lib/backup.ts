@@ -1,6 +1,6 @@
 import { db } from '../db/db'
+import { acceptIncoming } from '../db/incoming'
 import type { SyncedTable } from '../db/types'
-import { mergeRecords } from '../sync/merge'
 
 const TABLES: SyncedTable[] = ['exercises', 'sets', 'settings']
 
@@ -25,7 +25,7 @@ export async function importBackup(text: string): Promise<{ applied: number; inv
   for (const t of TABLES) {
     const rows = data[t]
     if (!Array.isArray(rows)) continue
-    const r = await mergeRecords(t, rows, { enqueue: true })
+    const r = await acceptIncoming(t, rows, { queueForSync: true })
     applied += r.applied.length
     invalid += r.invalid
   }

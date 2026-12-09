@@ -1,12 +1,12 @@
 import { liveQuery } from 'dexie'
 import { create } from 'zustand'
 import { db } from '../db/db'
-import { enqueueAllForFullSync, remapMergedSets } from '../db/repo'
+import { acceptIncoming } from '../db/incoming'
+import { enqueueAllForFullSync } from '../db/repo'
 import type { OutboxEntry } from '../db/types'
 import { clearCredentials, loadConfig, loadToken, saveConfig, saveToken, type SyncConfig } from './credentials'
 import { DATA_DIR, fileForRecord, localRecordsFor, parse, serialize, SETS_DIR, tableForFile } from './files'
 import { AuthError, ConflictError, GitHubClient, HttpError, NetworkError } from './github'
-import { mergeRecords } from './merge'
 
 type Remote = Pick<GitHubClient, 'listDir' | 'getFile' | 'putFile'>
 
@@ -55,7 +55,7 @@ export async function syncOnce(remote: Remote, cfg: SyncConfig, onProgress?: (cf
         } catch {
           throw new Error(`${path} in your data repo is not valid JSON — fix or delete it on GitHub`)
         }
-        await mergeRecords(table, incoming)
+        await acceptIncoming(table, incoming)
       }
       const text = serialize(await localRecordsFor(path))
       try {
@@ -71,8 +71,6 @@ export async function syncOnce(remote: Remote, cfg: SyncConfig, onProgress?: (cf
     cfg = { ...cfg, shas }
     await onProgress?.(cfg)
   }
-  // Sets pulled from a device that didn't know an exercise was merged yet; queued for the next pass.
-  await remapMergedSets()
   return { ...cfg, shas, lastSyncAt: Date.now() }
 }
 

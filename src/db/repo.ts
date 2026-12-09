@@ -25,7 +25,8 @@ export function observeTimestamp(t: number) {
   if (Number.isFinite(t) && t > lastTs) lastTs = t
 }
 
-function enqueue(table: SyncedTable, recordId: string) {
+/** Queue a record to go up on the next sync. Call it inside the transaction that wrote the record. */
+export function enqueue(table: SyncedTable, recordId: string) {
   return db.outbox.put({ table, recordId, queuedAt: now(), attempts: 0 })
 }
 

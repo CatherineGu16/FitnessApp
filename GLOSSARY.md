@@ -25,6 +25,10 @@ _Avoid_: time (as a kind name)
 **Hold**:
 A single set of a Timed exercise.
 
+**Merge**:
+Folding an exercise you added into its library equivalent: its sets move over and it's removed.
+_Avoid_: merge (for syncing or importing records; say pull)
+
 **Load**:
 How much a set's weight counts toward "better" for its exercise kind: the weight itself for Weighted and Bodyweight, its inverse for Assisted, and nothing for Timed.
 
@@ -57,3 +61,9 @@ Your best on one measure of an exercise: the heaviest load (least assistance for
 **PR**:
 A newly logged set that beats a personal record, or does more reps than ever at its load or a harder one. A set logged for an earlier day is never a PR.
 _Avoid_: record (on its own)
+
+## Backup and sync
+
+**Pull**:
+Taking records in from your data repo or a backup file; the newer copy of each record wins.
+_Avoid_: merge, import (on its own)
