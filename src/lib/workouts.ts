@@ -71,7 +71,11 @@ function exerciseHistory(ex: Exercise, sets: SetEntry[], settings: Settings, wor
   const all = sets.map((entry): HistorySet => ({ ...norm(entry, unit, workouts.starts), entry }))
   const lastSets = lastWorkoutSets(all, workouts.current)
   const current = workouts.current === null ? [] : all.filter((s) => s.workout === workouts.current)
-  const start = suggestStart(lastSets, { repCeiling: settings.repCeiling, step: settings.weightStep[unit], kind: ex.kind })
+  const past = pastWorkouts(all, workouts.current)
+  const start = suggestStart(
+    past.map((w) => w.sets),
+    { repCeiling: settings.repCeiling, step: settings.weightStep[unit], kind: ex.kind },
+  )
   const seed = current.at(-1) ?? start ?? lastSets.at(-1)
   return {
     last: topSet(lastSets, ex.kind),
@@ -81,7 +85,7 @@ function exerciseHistory(ex: Exercise, sets: SetEntry[], settings: Settings, wor
     start,
     usage: { lastAt: all.at(-1)?.performedAt ?? 0, count: all.length },
     current,
-    workouts: pastWorkouts(all, workouts.current),
+    workouts: past,
     all,
     next: seed ? { weight: seed.weight, reps: seed.reps } : kindPolicy(ex.kind).firstSetDefaults(unit),
   }

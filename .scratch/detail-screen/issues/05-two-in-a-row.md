@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The four scenarios from the design (twice → up; once → repeat; different weight before → repeat; topped then fell short → unchanged) pass as tests
-- [ ] Reason lines for once / twice
+- [x] The four scenarios from the design (twice → up; once → repeat; different weight before → repeat; topped then fell short → unchanged) pass as tests
+- [x] Reason lines for once / twice

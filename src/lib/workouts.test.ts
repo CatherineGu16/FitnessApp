@@ -106,7 +106,7 @@ describe('buildHistory', () => {
     })
 
     it('uses the suggestion for the first set of a workout', () => {
-      const sets = [set('bench', at(3, 9), 135, 12), set('bench', at(3, 9, 5), 135, 12)]
+      const sets = [set('bench', at(1, 9), 135, 12), set('bench', at(3, 9), 135, 12), set('bench', at(3, 9, 5), 135, 12)]
       const bench = historyAt(at(5, 7), sets).get('bench')!
       expect(bench.start).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
       expect(bench.next).toEqual({ weight: 140, reps: 8 })

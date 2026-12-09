@@ -151,8 +151,10 @@ export function records(sets: NormSet[], kind: ExerciseKind = 'weight'): Records
 
 /** Why a suggestion is what it is, from the last workout's working sets. */
 export type SuggestionReason =
-  /** Every set reached the top of the rep range: one step harder. */
+  /** Topped out (every set reached the top of the rep range) in the last two workouts at this load: one step harder. */
   | 'toppedOut'
+  /** Topped out in the last workout only: repeat the load at the top of the range before going up. */
+  | 'toppedOutOnce'
   /** Every set reached the bottom: same load, one more rep than the weakest. */
   | 'inRange'
   /** The best set reached the bottom, others fell short: same load, every set to the bottom. */
@@ -182,8 +184,11 @@ export const repRange = (repCeiling: number) => ({ low: Math.max(1, repCeiling -
 
 /**
  * Today's target, from every working set of your last workout (the sets at its top load, so warm-ups
- * don't count), against the target rep range (8–12 by default):
- *   - every set reached the top        → one step harder (more weight / less assistance) at the bottom of the range
+ * don't count), against the target rep range (8–12 by default). `recent` is the exercise's past
+ * workouts, newest first; the one before the last is only used to confirm a top-out (ADR 0001):
+ *   - every set reached the top, and did in the workout before at the same load
+ *                                      → one step harder (more weight / less assistance) at the bottom of the range
+ *   - every set reached the top, the first time at this load → same load, the top of the range again
  *   - every set reached the bottom     → same load, one more rep than your weakest set
  *   - some sets fell short, best made it → same load, get every set to the bottom of the range
  *   - even the best set fell short     → one step easier, at the bottom of the range
@@ -191,9 +196,10 @@ export const repRange = (repCeiling: number) => ({ low: Math.max(1, repCeiling -
  * Timed holds: HOLD_STEP seconds longer than the longest.
  */
 export function suggestStart(
-  lastWorkout: { weight: number; reps: number }[],
+  recent: { weight: number; reps: number }[][],
   opts: { repCeiling: number; step: number; kind: ExerciseKind },
 ): Suggestion | undefined {
+  const [lastWorkout = [], workoutBefore = []] = recent
   const top = topSet(lastWorkout, opts.kind)
   if (!top) return undefined
   const policy = kindPolicy(opts.kind)
@@ -208,13 +214,22 @@ export function suggestStart(
 
   // Assisted: a harder load is *less* assistance.
   const harder = policy.loadDirection * opts.step
-  if (weakest >= high) return { weight: Math.max(0, top.weight + harder), reps: low, why: 'toppedOut' }
+  if (weakest >= high) {
+    if (!toppedOutAt(workoutBefore, top.weight, high, opts.kind)) return { weight: top.weight, reps: high, why: 'toppedOutOnce' }
+    return { weight: Math.max(0, top.weight + harder), reps: low, why: 'toppedOut' }
+  }
   if (weakest >= low) return { weight: top.weight, reps: weakest + 1, why: 'inRange' }
   if (best >= low) return { weight: top.weight, reps: low, why: 'someShort' }
   const easier = top.weight - harder
   // Can't go below an empty load; repeat it and aim for the bottom of the range instead.
   if (easier < 0 || (!policy.onBodyweight && easier === 0)) return { weight: top.weight, reps: low, why: 'atLightest' }
   return { weight: easier, reps: low, why: 'missed' }
+}
+
+/** Whether every working set of `workout` reached `high` reps, with `weight` as its working load. */
+function toppedOutAt(workout: { weight: number; reps: number }[], weight: number, high: number, kind: ExerciseKind): boolean {
+  const top = topSet(workout, kind)
+  return !!top && top.weight === weight && workout.filter((s) => s.weight === weight).every((s) => s.reps >= high)
 }
 
 export type PRKind = 'weight' | 'reps'

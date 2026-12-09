@@ -38,7 +38,9 @@ export function startHint(start: Suggestion | undefined, kind: ExerciseKind, opt
   if (!start) return firstTimeHint(policy, low)
   switch (start.why) {
     case 'toppedOut':
-      return `Hit ${high} on every set → ${stepText('harder', policy, opts)}`
+      return `Hit ${high} on every set twice → ${stepText('harder', policy, opts)}`
+    case 'toppedOutOnce':
+      return `Hit ${high} on every set once: repeat to go up`
     case 'missed':
       return `Missed ${low} on every set → ${stepText('easier', policy, opts)}`
     case 'inRange':

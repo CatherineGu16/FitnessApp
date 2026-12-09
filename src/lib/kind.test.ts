@@ -76,9 +76,10 @@ describe('startHint', () => {
     ['assisted', undefined, 'First time: pick an assistance you can do 8 reps with'],
     ['bodyweight', undefined, 'First time'],
     ['time', undefined, 'First time'],
-    ['weight', s('toppedOut'), 'Hit 12 on every set → +5 lb'],
-    ['bodyweight', s('toppedOut'), 'Hit 12 on every set → +5 lb'],
-    ['assisted', s('toppedOut'), 'Hit 12 on every set → 5 lb less assist'],
+    ['weight', s('toppedOut'), 'Hit 12 on every set twice → +5 lb'],
+    ['weight', s('toppedOutOnce'), 'Hit 12 on every set once: repeat to go up'],
+    ['bodyweight', s('toppedOut'), 'Hit 12 on every set twice → +5 lb'],
+    ['assisted', s('toppedOut'), 'Hit 12 on every set twice → 5 lb less assist'],
     ['weight', s('missed'), 'Missed 8 on every set → −5 lb'],
     ['assisted', s('missed'), 'Missed 8 on every set → 5 lb more assist'],
     ['weight', s('inRange'), 'Beat your weakest set by one rep'],
@@ -91,7 +92,7 @@ describe('startHint', () => {
   })
 
   it('uses your rep range and weight step', () => {
-    expect(startHint(s('toppedOut'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Hit 15 on every set → +2.5 kg')
+    expect(startHint(s('toppedOut'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Hit 15 on every set twice → +2.5 kg')
     expect(startHint(s('someShort'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Get every set to 11 first')
   })
 })

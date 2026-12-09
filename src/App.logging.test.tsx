@@ -140,7 +140,9 @@ describe('the Log button and pinned actions', () => {
 
 describe('suggestions', () => {
   it('prefills the first set of the day from the suggestion, and the suggestion holds for the rest of the day', async () => {
-    // Last workout: every set reached 12 at 135 → today's suggestion is 140 × 8.
+    // The last two workouts: every set reached 12 at 135 → today's suggestion is 140 × 8.
+    await pastSet('seed:bench-press', 5, 135, 12, 0)
+    await pastSet('seed:bench-press', 5, 135, 12, 1)
     await pastSet('seed:bench-press', 3, 135, 12, 0)
     await pastSet('seed:bench-press', 3, 135, 12, 1)
     await go('#/exercises/seed%3Abench-press')
@@ -148,7 +150,7 @@ describe('suggestions', () => {
     const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
     const start = (await within(flyout).findByText('Start with')).parentElement!
     expect(start).toHaveTextContent('140 lb × 8')
-    expect(start).toHaveTextContent('+5 lb')
+    expect(start).toHaveTextContent('Hit 12 on every set twice → +5 lb')
     await waitFor(() => expect(within(flyout).getByLabelText('lb')).toHaveValue(140))
     expect(within(flyout).getByLabelText('Reps')).toHaveValue(8)
 

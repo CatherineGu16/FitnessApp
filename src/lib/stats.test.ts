@@ -39,30 +39,43 @@ describe('stats', () => {
     const opts = { repCeiling: 12, step: 5, kind: 'weight' as const }
     const w = (weight: number, ...reps: number[]) => reps.map((r) => ({ weight, reps: r }))
 
+    it('goes up only after every working set reached the top in two workouts in a row at the same weight', () => {
+      // Twice → up.
+      expect(suggestStart([w(135, 12, 12, 12), w(135, 12, 12, 12)], opts)).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
+      // Once → repeat at the top of the range.
+      expect(suggestStart([w(135, 12, 12, 12), w(135, 10, 9, 9)], opts)).toEqual({ weight: 135, reps: 12, why: 'toppedOutOnce' })
+      // The workout before was at a different weight (just went up), so it doesn't count.
+      expect(suggestStart([w(135, 12, 12, 12), w(130, 12, 12)], opts)).toEqual({ weight: 135, reps: 12, why: 'toppedOutOnce' })
+      // Topped out before, then fell short: get the weakest set up by one.
+      expect(suggestStart([w(135, 12, 11, 10), w(135, 12, 12, 12)], opts)).toEqual({ weight: 135, reps: 11, why: 'inRange' })
+      // The first workout ever: topping out once isn't enough.
+      expect(suggestStart([w(135, 12, 12)], opts)).toEqual({ weight: 135, reps: 12, why: 'toppedOutOnce' })
+    })
+
     it('goes up a step once every working set reaches the top of the range', () => {
-      expect(suggestStart(w(135, 12, 12, 12), opts)).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
+      expect(suggestStart([w(135, 12, 12, 12), w(135, 12, 12, 12)], opts)).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
       // One set short of 12 means not yet.
-      expect(suggestStart(w(135, 12, 12, 11), opts)).toEqual({ weight: 135, reps: 12, why: 'inRange' })
+      expect(suggestStart([w(135, 12, 12, 11)], opts)).toEqual({ weight: 135, reps: 12, why: 'inRange' })
     })
 
     it('keeps the weight and asks for one more rep than the weakest set when all are in range', () => {
-      expect(suggestStart(w(135, 10, 9, 9), opts)).toEqual({ weight: 135, reps: 10, why: 'inRange' })
+      expect(suggestStart([w(135, 10, 9, 9)], opts)).toEqual({ weight: 135, reps: 10, why: 'inRange' })
     })
 
     it('keeps the weight and aims for 8 on every set when only some sets made it', () => {
-      expect(suggestStart(w(135, 9, 7, 6), opts)).toEqual({ weight: 135, reps: 8, why: 'someShort' })
+      expect(suggestStart([w(135, 9, 7, 6)], opts)).toEqual({ weight: 135, reps: 8, why: 'someShort' })
     })
 
     it('drops a step when even the best set fell short of 8', () => {
-      expect(suggestStart(w(135, 6, 5, 4), opts)).toEqual({ weight: 130, reps: 8, why: 'missed' })
+      expect(suggestStart([w(135, 6, 5, 4)], opts)).toEqual({ weight: 130, reps: 8, why: 'missed' })
     })
 
     it('ignores lighter warm-up sets', () => {
-      expect(suggestStart([...w(95, 5), ...w(135, 12, 12)], opts)).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
+      expect(suggestStart([[...w(95, 5), ...w(135, 12, 12)], [...w(95, 5), ...w(135, 12, 12)]], opts)).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
     })
 
     it('uses the rep ceiling setting as the top of the range', () => {
-      expect(suggestStart(w(100, 15, 15), { ...opts, repCeiling: 15 })).toEqual({ weight: 105, reps: 11, why: 'toppedOut' })
+      expect(suggestStart([w(100, 15, 15), w(100, 15, 15)], { ...opts, repCeiling: 15 })).toEqual({ weight: 105, reps: 11, why: 'toppedOut' })
     })
 
     it('has nothing to suggest before the first workout', () => {
@@ -71,29 +84,29 @@ describe('stats', () => {
 
     it('assisted: less assistance is the harder direction', () => {
       const a = { ...opts, kind: 'assisted' as const }
-      expect(suggestStart(w(40, 12, 12), a)).toEqual({ weight: 35, reps: 8, why: 'toppedOut' })
-      expect(suggestStart(w(40, 6, 5), a)).toEqual({ weight: 45, reps: 8, why: 'missed' })
-      expect(suggestStart(w(3, 12, 12), a)).toEqual({ weight: 0, reps: 8, why: 'toppedOut' })
+      expect(suggestStart([w(40, 12, 12), w(40, 12, 12)], a)).toEqual({ weight: 35, reps: 8, why: 'toppedOut' })
+      expect(suggestStart([w(40, 6, 5)], a)).toEqual({ weight: 45, reps: 8, why: 'missed' })
+      expect(suggestStart([w(3, 12, 12), w(3, 12, 12)], a)).toEqual({ weight: 0, reps: 8, why: 'toppedOut' })
       // The least-assisted sets are the working sets.
-      expect(suggestStart([...w(50, 12), ...w(40, 9, 8)], a)).toEqual({ weight: 40, reps: 9, why: 'inRange' })
+      expect(suggestStart([[...w(50, 12), ...w(40, 9, 8)]], a)).toEqual({ weight: 40, reps: 9, why: 'inRange' })
     })
 
     it('free bodyweight: one more rep than the weakest set', () => {
-      expect(suggestStart(w(0, 15, 12, 10), { ...opts, kind: 'bodyweight' })).toEqual({ weight: 0, reps: 11, why: 'moreReps' })
+      expect(suggestStart([w(0, 15, 12, 10)], { ...opts, kind: 'bodyweight' })).toEqual({ weight: 0, reps: 11, why: 'moreReps' })
     })
 
     it('bodyweight with added weight follows the weight rules and can drop to plain bodyweight', () => {
       const b = { ...opts, kind: 'bodyweight' as const }
-      expect(suggestStart(w(25, 12, 12), b)).toEqual({ weight: 30, reps: 8, why: 'toppedOut' })
-      expect(suggestStart(w(5, 4, 3), b)).toEqual({ weight: 0, reps: 8, why: 'missed' })
+      expect(suggestStart([w(25, 12, 12), w(25, 12, 12)], b)).toEqual({ weight: 30, reps: 8, why: 'toppedOut' })
+      expect(suggestStart([w(5, 4, 3)], b)).toEqual({ weight: 0, reps: 8, why: 'missed' })
     })
 
     it('timed: five seconds longer than the longest hold', () => {
-      expect(suggestStart(w(0, 30, 45, 40), { ...opts, kind: 'time' })).toEqual({ weight: 0, reps: 50, why: 'longerHold' })
+      expect(suggestStart([w(0, 30, 45, 40)], { ...opts, kind: 'time' })).toEqual({ weight: 0, reps: 50, why: 'longerHold' })
     })
 
     it('never suggests an empty bar below zero', () => {
-      expect(suggestStart(w(5, 4), opts)).toEqual({ weight: 5, reps: 8, why: 'atLightest' })
+      expect(suggestStart([w(5, 4)], opts)).toEqual({ weight: 5, reps: 8, why: 'atLightest' })
     })
   })
 
