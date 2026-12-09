@@ -27,3 +27,20 @@ A single set of a Timed exercise.
 
 **Load**:
 How much a set's weight counts toward "better" for its exercise kind: the weight itself for Weighted and Bodyweight, its inverse for Assisted, and nothing for Timed.
+
+## Workouts
+
+**Workout**:
+The sets you did, across any exercises, with less than an hour between one set and the next. Worked out from the sets, never stored; one that runs past midnight is still one workout.
+_Avoid_: session, day
+
+**Current workout**:
+The workout whose last set was under an hour ago, so it may still continue.
+_Avoid_: today
+
+**Last workout**:
+For an exercise, the most recent workout before the current one that included it.
+
+**Suggestion**:
+The "Start with" target for an exercise's first set in a workout, worked out from its last workout.
+_Avoid_: recommendation

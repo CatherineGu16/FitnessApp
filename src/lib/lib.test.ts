@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newId } from './id'
 import { formatSet } from './format'
-import { dayKey, norm, onDay } from './stats'
+import { dayKey, displaySet, onDay } from './stats'
 import { convertWeight, displayWeight, formatWeight } from './units'
 
 describe('units', () => {
@@ -20,7 +20,7 @@ describe('units', () => {
     expect(displayWeight(102.37, 'lb', 'lb')).toBe(102.37)
     expect(displayWeight(21.25, 'kg', 'lb')).toBe(47)
     expect(formatSet({ weight: 21.25, reps: 5 }, 'kg')).toBe('21.25 kg × 5')
-    expect(norm({ weight: 21.25, reps: 5, unit: 'kg', performedAt: 1 }, 'kg').weight).toBe(21.25)
+    expect(displaySet({ weight: 21.25, reps: 5, unit: 'kg' }, 'kg').weight).toBe(21.25)
   })
 })
 

@@ -67,11 +67,16 @@ export interface NormSet {
   workout: number
 }
 
-export const norm = (s: SetLike, unit: Unit, starts: number[] = []): NormSet => ({
-  reps: s.reps,
-  weight: displayWeight(s.weight, s.unit, unit),
+export const norm = (s: SetLike, unit: Unit, starts: number[]): NormSet => ({
+  ...displaySet(s, unit),
   performedAt: s.performedAt,
   workout: workoutOf(s.performedAt, starts),
+})
+
+/** Just a set's numbers in the user's display unit, for showing one set on its own. */
+export const displaySet = (s: Pick<SetEntry, 'reps' | 'weight' | 'unit'>, unit: Unit) => ({
+  reps: s.reps,
+  weight: displayWeight(s.weight, s.unit, unit),
 })
 
 /**
@@ -176,11 +181,13 @@ export function suggestStart(
 
 export type PRKind = 'weight' | 'reps'
 
+type Numbers = Pick<NormSet, 'weight' | 'reps'>
+
 /**
  * Which records a new set beats. The first time you do an exercise sets a baseline, not a PR.
  * 'weight' means heavier (or less assisted); 'reps' means more reps (or a longer hold) at that load or more.
  */
-export function detectPRs(set: NormSet, previous: NormSet[], kind: ExerciseKind = 'weight'): PRKind[] {
+export function detectPRs(set: Numbers, previous: Numbers[], kind: ExerciseKind = 'weight'): PRKind[] {
   if (previous.length === 0) return []
   const prs: PRKind[] = []
   const l = load(set.weight, kind)

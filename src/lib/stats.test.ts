@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
 import { buildIndex, findExercises, searchExercises } from './search'
-import { detectPRs, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
+import { detectPRs, displaySet, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
 
 const s = (reps: number, weight: number, performedAt: number, workout = 0) => ({ reps, weight, performedAt, workout })
 /** Local time on a day in November 2026. */
@@ -9,7 +9,7 @@ const at = (date: number, hour: number) => new Date(2026, 10, date, hour).getTim
 
 describe('stats', () => {
   it('normalizes units for display', () => {
-    expect(norm({ reps: 5, weight: 100, unit: 'kg', performedAt: 1 }, 'lb').weight).toBe(220.5)
+    expect(displaySet({ reps: 5, weight: 100, unit: 'kg' }, 'lb').weight).toBe(220.5)
     expect(norm({ reps: 5, weight: 100, unit: 'lb', performedAt: at(3, 23) }, 'lb', [at(3, 22)]).workout).toBe(at(3, 22))
   })
 

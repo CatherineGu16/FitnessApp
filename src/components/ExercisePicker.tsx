@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { EQUIPMENT_LABELS, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { Exercise } from '../db/types'
-import { useAllSets, useSettings, useSummaries } from '../hooks/data'
+import { useHistory, useSettings } from '../hooks/data'
 import { formatDate, formatSet, formatSetList } from '../lib/format'
 import { buildIndex, findExercises } from '../lib/search'
 import { SearchIcon, XIcon } from './Icons'
@@ -16,8 +16,7 @@ export function ExercisePicker({ exercises, onPick }: { exercises: Exercise[]; o
   const [q, setQ] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const settings = useSettings()
-  const sets = useAllSets()
-  const summaries = useSummaries(exercises, sets, settings)
+  const summaries = useHistory().byExercise
   const index = useMemo(() => buildIndex(exercises), [exercises])
   const done = (id: string) => !!summaries.get(id)?.usage.lastAt
   const results = findExercises(exercises, index, q, done)

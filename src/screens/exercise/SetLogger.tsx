@@ -3,10 +3,10 @@ import { SetInputs } from '../../components/SetInputs'
 import { Segmented } from '../../components/ui'
 import { deleteSet, logSet } from '../../db/repo'
 import type { Exercise, Settings } from '../../db/types'
-import { nextSetDefaults, type ExerciseSummary } from '../../hooks/data'
 import { formatDate, formatSet } from '../../lib/format'
 import { kindPolicy } from '../../lib/kind'
-import { detectPRs, norm, onDay, shiftDay } from '../../lib/stats'
+import { detectPRs, displaySet, onDay, shiftDay } from '../../lib/stats'
+import type { ExerciseHistory } from '../../lib/workouts'
 import { attempt, toast, useUI, type HoldMode } from '../../store/ui'
 import { HoldTimer } from './HoldTimer'
 
@@ -22,11 +22,11 @@ import { HoldTimer } from './HoldTimer'
  * the first render and never overwrites what you type. Render with a `key` of exercise + unit to
  * start fresh for another exercise; after each logged set the steppers keep what you just logged.
  */
-export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summary: ExerciseSummary; settings: Settings; today: string }) {
+export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summary: ExerciseHistory; settings: Settings; today: string }) {
   const unit = settings.unit
   const kind = ex.kind
   const policy = kindPolicy(kind)
-  const [initial] = useState(() => nextSetDefaults(summary, kind, unit))
+  const [initial] = useState(summary.next)
   const [weight, setWeight] = useState(initial.weight)
   const [reps, setReps] = useState(initial.reps)
   const [saving, setSaving] = useState(false)
@@ -52,12 +52,12 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
     navigator.vibrate?.(25)
     const undo = { label: 'Undo', run: () => void attempt(() => deleteSet(set.id)) }
     // An imported set isn't a new PR "today"; it just lands in history.
-    const prs = backdating ? [] : detectPRs(norm(set, unit), previous, kind)
+    const prs = backdating ? [] : detectPRs(displaySet(set, unit), previous, kind)
     if (prs.length) {
       navigator.vibrate?.([30, 60, 30])
       toast(`🏆 New PR — ${prs.map((p) => policy.prLabels[p]).join(' · ')}`, 'pr', undo)
     } else {
-      toast(`Logged ${formatSet(norm(set, unit), unit, kind)}${backdating ? ` for ${dayLabel}` : ''} ✓`, 'info', undo)
+      toast(`Logged ${formatSet(displaySet(set, unit), unit, kind)}${backdating ? ` for ${dayLabel}` : ''} ✓`, 'info', undo)
     }
   }
 

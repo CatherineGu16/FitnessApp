@@ -1,9 +1,9 @@
 import type { ExerciseKind, Unit } from '../../db/types'
-import type { ExerciseSummary } from '../../hooks/data'
 import { formatDate, formatSet, startHint } from '../../lib/format'
+import type { ExerciseHistory } from '../../lib/workouts'
 
 /** The at-a-glance card: last time, all-time best, and what to do today. */
-export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseSummary; kind: ExerciseKind; unit: Unit; step: number }) {
+export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseHistory; kind: ExerciseKind; unit: Unit; step: number }) {
   return (
     <section className="card mb-3 grid grid-cols-3 divide-x divide-line text-center">
       <Glance label="Last" value={summary.last ? formatSet(summary.last, unit, kind) : '—'} sub={summary.lastAt ? formatDate(summary.lastAt) : undefined} />

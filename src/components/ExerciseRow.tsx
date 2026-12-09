@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router'
 import { EQUIPMENT_LABELS, MUSCLE_SHORT } from '../db/taxonomy'
 import type { Exercise, Unit } from '../db/types'
-import type { ExerciseSummary } from '../hooks/data'
 import { formatDaysAgo, formatSet } from '../lib/format'
+import type { ExerciseHistory } from '../lib/workouts'
 
 /**
  * One row in the exercise list, built for a glance between sets:
@@ -17,7 +17,7 @@ export function ExerciseRow({
   group,
 }: {
   ex: Exercise
-  summary?: ExerciseSummary
+  summary?: ExerciseHistory
   unit: Unit
   /** General muscle group to show next to the name (omitted when the section heading already says it). */
   group?: string
