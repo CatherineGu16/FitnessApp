@@ -3,17 +3,11 @@ import { useLocation, useNavigate } from 'react-router'
 import { createExercise, deleteExercise, restoreExercise, updateExercise } from '../db/repo'
 import { BODY_PARTS, EQUIPMENT, MOVEMENTS, SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SubGroup } from '../db/types'
+import { EXERCISE_KINDS, kindPolicy } from '../lib/kind'
 import { attempt, toast } from '../store/ui'
 import { MergeExercise } from './MergeExercise'
 import { MusclePicker } from './MusclePicker'
 import { PinnedFooter, Sheet } from './ui'
-
-const KINDS: { key: ExerciseKind; label: string; hint: string }[] = [
-  { key: 'weight', label: 'Weighted', hint: 'Weight × reps' },
-  { key: 'bodyweight', label: 'Bodyweight', hint: 'Reps; weight optional' },
-  { key: 'assisted', label: 'Assisted', hint: 'Assistance × reps' },
-  { key: 'time', label: 'Timed', hint: 'Time held (min:sec)' },
-]
 
 /**
  * Create a custom exercise, or edit/re-tag any exercise (including built-ins). An exercise you added
@@ -155,17 +149,17 @@ function Form({
       <div>
         <span className="mb-1 block text-sm font-medium text-muted">Type</span>
         <div className="grid grid-cols-2 gap-2">
-          {KINDS.map((k) => (
+          {EXERCISE_KINDS.map((k) => (
             <button
-              key={k.key}
-              onClick={() => setKind(k.key)}
-              aria-pressed={kind === k.key}
+              key={k}
+              onClick={() => setKind(k)}
+              aria-pressed={kind === k}
               className={`flex min-h-14 flex-col items-start justify-center rounded-xl px-3 text-left ${
-                kind === k.key ? 'bg-accent text-on-accent' : 'bg-surface-2 hover:bg-line'
+                kind === k ? 'bg-accent text-on-accent' : 'bg-surface-2 hover:bg-line'
               }`}
             >
-              <span className="font-semibold">{k.label}</span>
-              <span className={`text-xs ${kind === k.key ? '' : 'text-muted'}`}>{k.hint}</span>
+              <span className="font-semibold">{kindPolicy(k).name}</span>
+              <span className={`text-xs ${kind === k ? '' : 'text-muted'}`}>{kindPolicy(k).hint}</span>
             </button>
           ))}
         </div>

@@ -1,7 +1,6 @@
 import type { ExerciseKind, Unit } from '../../db/types'
 import type { ExerciseSummary } from '../../hooks/data'
-import { formatDate, formatSet } from '../../lib/format'
-import { startHint } from './labels'
+import { formatDate, formatSet, startHint } from '../../lib/format'
 
 /** The at-a-glance card: last time, all-time best, and what to do today. */
 export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseSummary; kind: ExerciseKind; unit: Unit; step: number }) {

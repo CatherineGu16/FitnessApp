@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { db, DEFAULT_SETTINGS } from '../db/db'
 import type { Exercise, ExerciseKind, SetEntry, Settings } from '../db/types'
+import { kindPolicy } from '../lib/kind'
 import { dayKey, lastWorkoutSets, norm, suggestStart, topSet, WORKOUT_GAP, workoutStarts, type NormSet, type Suggestion } from '../lib/stats'
 
 export function useSettings(): Settings {
@@ -152,8 +153,5 @@ export function useToday(): string {
 export function nextSetDefaults(summary: ExerciseSummary | undefined, kind: ExerciseKind, unit: 'lb' | 'kg') {
   const seed = summary?.current.at(-1) ?? summary?.start ?? summary?.lastSets.at(-1)
   if (seed) return { weight: seed.weight, reps: seed.reps }
-  if (kind === 'time') return { weight: 0, reps: 30 }
-  if (kind === 'bodyweight') return { weight: 0, reps: 8 }
-  if (kind === 'assisted') return { weight: unit === 'lb' ? 40 : 20, reps: 8 }
-  return { weight: unit === 'lb' ? 45 : 20, reps: 8 }
+  return kindPolicy(kind).firstSetDefaults(unit)
 }

@@ -5,10 +5,10 @@ import { deleteSet, logSet } from '../../db/repo'
 import type { Exercise, Settings } from '../../db/types'
 import { nextSetDefaults, type ExerciseSummary } from '../../hooks/data'
 import { formatDate, formatSet } from '../../lib/format'
+import { kindPolicy } from '../../lib/kind'
 import { detectPRs, norm, onDay, shiftDay } from '../../lib/stats'
 import { attempt, toast, useUI, type HoldMode } from '../../store/ui'
 import { HoldTimer } from './HoldTimer'
-import { prLabel } from './labels'
 
 /**
  * Steppers prefilled for the next set, with the Log button right under them, naming the set it
@@ -25,6 +25,7 @@ import { prLabel } from './labels'
 export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summary: ExerciseSummary; settings: Settings; today: string }) {
   const unit = settings.unit
   const kind = ex.kind
+  const policy = kindPolicy(kind)
   const [initial] = useState(() => nextSetDefaults(summary, kind, unit))
   const [weight, setWeight] = useState(initial.weight)
   const [reps, setReps] = useState(initial.reps)
@@ -36,7 +37,7 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
   const dayLabel = backdating ? formatDate(onDay(logDay, 0)) : ''
   const { holdMode, setHoldMode } = useUI()
   // An earlier day's hold can only be typed in; timing one only makes sense live.
-  const timing = kind === 'time' && holdMode === 'timer' && !backdating
+  const timing = policy.entry === 'duration' && holdMode === 'timer' && !backdating
   const [timerRunning, setTimerRunning] = useState(false)
 
   /** Log the steppers' set, or a hold timed by the timer (`seconds`). */
@@ -54,7 +55,7 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
     const prs = backdating ? [] : detectPRs(norm(set, unit), previous, kind)
     if (prs.length) {
       navigator.vibrate?.([30, 60, 30])
-      toast(`🏆 New PR — ${prs.map((p) => prLabel(p, kind)).join(' · ')}`, 'pr', undo)
+      toast(`🏆 New PR — ${prs.map((p) => policy.prLabels[p]).join(' · ')}`, 'pr', undo)
     } else {
       toast(`Logged ${formatSet(norm(set, unit), unit, kind)}${backdating ? ` for ${dayLabel}` : ''} ✓`, 'info', undo)
     }
@@ -80,7 +81,7 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
           </button>
         </div>
       )}
-      {kind === 'time' && !backdating && (
+      {policy.entry === 'duration' && !backdating && (
         <div className="mb-3">
           <Segmented<HoldMode>
             label="Log time by"

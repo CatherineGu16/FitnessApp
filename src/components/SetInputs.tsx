@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ExerciseKind, Unit } from '../db/types'
+import { kindPolicy } from '../lib/kind'
 import { HOLD_STEP } from '../lib/stats'
 import { DurationStepper, Stepper } from './ui'
 
@@ -29,20 +30,21 @@ export function SetInputs({
 }) {
   const [addingWeight, setAddingWeight] = useState(false)
 
-  if (kind === 'time') return <DurationStepper value={reps} onChange={onReps} step={HOLD_STEP} />
+  const policy = kindPolicy(kind)
+  if (policy.entry === 'duration') return <DurationStepper value={reps} onChange={onReps} step={HOLD_STEP} />
 
   const repsStepper = <Stepper label="Reps" value={reps} onChange={onReps} step={1} min={1} max={1000} integer />
   // A prefilled weighted set must stay visible, so a non-zero weight always shows the field.
-  const showWeight = kind !== 'bodyweight' || addingWeight || weight > 0
-  const weightLabel = kind === 'bodyweight' ? `Added ${unit}` : kind === 'assisted' ? `Assist ${unit}` : unit
+  const isWeightOptional = policy.weightField === 'optional'
+  const showWeight = !isWeightOptional || addingWeight || weight > 0
 
   return (
     <div>
       <div className="flex gap-3">
-        {showWeight && <Stepper label={weightLabel} value={weight} onChange={onWeight} step={step} />}
+        {showWeight && <Stepper label={policy.weightFieldLabel(unit)} value={weight} onChange={onWeight} step={step} />}
         {repsStepper}
       </div>
-      {kind === 'bodyweight' && (
+      {isWeightOptional && (
         <button
           className="mt-2 min-h-11 text-sm font-semibold text-accent hover:underline"
           onClick={() => {

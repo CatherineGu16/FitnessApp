@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Segmented } from '../../components/ui'
 import type { ExerciseKind, Unit } from '../../db/types'
+import { kindPolicy } from '../../lib/kind'
 import { metricLabel, progressSeries, type Metric, type NormSet, type ProgressPoint } from '../../lib/stats'
 
 // Recharts is the heaviest dependency and isn't needed to log a set.
@@ -8,8 +9,9 @@ const ProgressChart = lazy(() => import('../../components/ProgressChart'))
 
 /** Chart metrics that mean something for this exercise. */
 function metricsFor(kind: ExerciseKind, points: ProgressPoint[]): Metric[] {
-  if (kind === 'time') return ['maxReps']
-  if (kind === 'bodyweight' && points.every((p) => p.topWeight === 0)) return ['maxReps']
+  const { weightField } = kindPolicy(kind)
+  if (weightField === 'none') return ['maxReps']
+  if (weightField === 'optional' && points.every((p) => p.topWeight === 0)) return ['maxReps']
   return ['topWeight', 'maxReps']
 }
 

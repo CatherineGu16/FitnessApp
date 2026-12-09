@@ -1,6 +1,7 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { ExerciseKind } from '../db/types'
 import { formatSeconds } from '../lib/format'
+import { kindPolicy } from '../lib/kind'
 import { metricLabel, type Metric, type ProgressPoint } from '../lib/stats'
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -20,10 +21,11 @@ export default function ProgressChart({
   height?: number
 }) {
   const label = metricLabel(metric, kind)
-  const hold = kind === 'time' && metric === 'maxReps'
+  const policy = kindPolicy(kind)
+  const hold = policy.entry === 'duration' && metric === 'maxReps'
   const fmt = (v: number) => (hold ? formatSeconds(v) : metric === 'maxReps' ? `${v} reps` : `${v} ${unit}`)
   // Less assistance is progress, so flip the axis to keep "up" meaning "better".
-  const reversed = kind === 'assisted' && metric === 'topWeight'
+  const reversed = policy.loadDirection < 0 && metric === 'topWeight'
   return (
     <div style={{ height }} aria-label={`${label} chart`} role="img">
       <ResponsiveContainer width="100%" height="100%">

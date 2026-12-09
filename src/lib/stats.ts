@@ -1,4 +1,5 @@
 import type { ExerciseKind, SetEntry, Unit } from '../db/types'
+import { kindPolicy, weightCounts } from './kind'
 import { displayWeight } from './units'
 
 export type SetLike = Pick<SetEntry, 'reps' | 'weight' | 'unit' | 'performedAt'>
@@ -78,7 +79,7 @@ export const norm = (s: SetLike, unit: Unit, starts: number[] = []): NormSet => 
  * assistance is better, and timed holds, where only the duration (stored in `reps`) matters.
  */
 export function load(weight: number, kind: ExerciseKind = 'weight'): number {
-  return kind === 'assisted' ? -weight : kind === 'time' ? 0 : weight
+  return kindPolicy(kind).loadDirection * weight
 }
 
 /**
@@ -116,7 +117,7 @@ export function records(sets: NormSet[], kind: ExerciseKind = 'weight'): Records
     if (!r.maxReps || s.reps > r.maxReps.reps) r.maxReps = s
   }
   // Only a real load counts: free bodyweight and timed holds have no "heaviest".
-  const loaded = sets.filter((s) => kind === 'assisted' || (kind !== 'time' && s.weight > 0))
+  const loaded = sets.filter((s) => weightCounts(s.weight, kind))
   r.heaviest = topSet(loaded, kind)
   return r
 }
@@ -152,24 +153,24 @@ export function suggestStart(
 ): Suggestion | undefined {
   const top = topSet(lastWorkout, opts.kind)
   if (!top) return undefined
-  if (opts.kind === 'time') return { weight: 0, reps: top.reps + HOLD_STEP, change: 'same' }
+  const policy = kindPolicy(opts.kind)
+  if (policy.entry === 'duration') return { weight: 0, reps: top.reps + HOLD_STEP, change: 'same' }
 
   const working = lastWorkout.filter((s) => s.weight === top.weight).map((s) => s.reps)
   const weakest = Math.min(...working)
   const best = Math.max(...working)
   const { low, high } = repRange(opts.repCeiling)
 
-  const freeBodyweight = (opts.kind === 'bodyweight' || opts.kind === 'assisted') && top.weight === 0
-  if (freeBodyweight) return { weight: 0, reps: weakest + 1, change: 'same' }
+  if (policy.onBodyweight && top.weight === 0) return { weight: 0, reps: weakest + 1, change: 'same' }
 
   // Assisted: a harder load is *less* assistance.
-  const harder = opts.kind === 'assisted' ? -opts.step : opts.step
+  const harder = policy.loadDirection * opts.step
   if (weakest >= high) return { weight: Math.max(0, top.weight + harder), reps: low, change: 'up' }
   if (weakest >= low) return { weight: top.weight, reps: weakest + 1, change: 'same' }
   if (best >= low) return { weight: top.weight, reps: low, change: 'same' }
   const easier = top.weight - harder
   // Can't go below an empty load; repeat it and aim for the bottom of the range instead.
-  if (easier < 0 || (opts.kind === 'weight' && easier === 0)) return { weight: top.weight, reps: low, change: 'same' }
+  if (easier < 0 || (!policy.onBodyweight && easier === 0)) return { weight: top.weight, reps: low, change: 'same' }
   return { weight: easier, reps: low, change: 'down' }
 }
 
@@ -183,8 +184,7 @@ export function detectPRs(set: NormSet, previous: NormSet[], kind: ExerciseKind 
   if (previous.length === 0) return []
   const prs: PRKind[] = []
   const l = load(set.weight, kind)
-  const weightCounts = kind === 'assisted' || (kind !== 'time' && set.weight > 0)
-  if (weightCounts && l > Math.max(...previous.map((s) => load(s.weight, kind)))) prs.push('weight')
+  if (weightCounts(set.weight, kind) && l > Math.max(...previous.map((s) => load(s.weight, kind)))) prs.push('weight')
   const repsAtOrAbove = previous.filter((s) => load(s.weight, kind) >= l).map((s) => s.reps)
   if (repsAtOrAbove.length === 0 || set.reps > Math.max(...repsAtOrAbove)) {
     if (!prs.includes('weight')) prs.push('reps')
@@ -207,9 +207,11 @@ const METRICS = ['topWeight', 'maxReps'] as const
 
 /** One point per workout, oldest first. */
 export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): ProgressPoint[] {
+  const policy = kindPolicy(kind)
+  const lessIsBetter = policy.loadDirection < 0
   // Assisted top weight is the least assistance, so a record there is a new low.
   const better = (m: Metric, v: number, prev: number[]) =>
-    m === 'topWeight' && kind === 'assisted' ? v < Math.min(...prev) : v > 0 && v > Math.max(...prev)
+    m === 'topWeight' && lessIsBetter ? v < Math.min(...prev) : v > 0 && v > Math.max(...prev)
   const byWorkout = new Map<number, NormSet[]>()
   for (const s of sets) {
     const list = byWorkout.get(s.workout)
@@ -220,7 +222,7 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
     .map(([workout, list]) => ({
       workout,
       date: Math.min(...list.map((s) => s.performedAt)),
-      topWeight: kind === 'assisted' ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
+      topWeight: lessIsBetter ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
       maxReps: Math.max(...list.map((s) => s.reps)),
       records: [] as Metric[],
     }))
@@ -228,20 +230,13 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
     .map((p, i, all) => {
       if (i === 0) return p
       const prev = all.slice(0, i)
-      return { ...p, records: METRICS.filter((m) => kind !== 'time' || m === 'maxReps').filter((m) => better(m, p[m], prev.map((q) => q[m]))) }
+      return { ...p, records: METRICS.filter((m) => policy.weightField !== 'none' || m === 'maxReps').filter((m) => better(m, p[m], prev.map((q) => q[m]))) }
     })
 }
 
 export type Metric = 'topWeight' | 'maxReps'
 
-const METRIC_LABELS: Record<Metric, string> = {
-  topWeight: 'Top weight',
-  maxReps: 'Most reps',
-}
-
 /** Chart label for a metric, in the exercise's own terms. */
 export function metricLabel(metric: Metric, kind: ExerciseKind = 'weight'): string {
-  if (kind === 'assisted' && metric === 'topWeight') return 'Assistance'
-  if (kind === 'time' && metric === 'maxReps') return 'Longest hold'
-  return METRIC_LABELS[metric]
+  return kindPolicy(kind).metricLabels[metric]
 }

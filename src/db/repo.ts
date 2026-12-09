@@ -6,6 +6,7 @@
  * outbox and must only delete an entry if its `queuedAt` is unchanged since it read it.
  */
 import { newId } from '../lib/id'
+import { mergeCheck } from '../lib/kind'
 import { db, DEFAULT_SETTINGS } from './db'
 import { MUSCLE_LABELS, SUB_GROUP_TO_BODY_PART } from './taxonomy'
 import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SetEntry, Settings, SubGroup, SyncedTable, Unit } from './types'
@@ -147,9 +148,8 @@ export function mergeExercise(fromId: string, intoId: string): Promise<{ moved: 
     const from = await mustGet(db.exercises.get(fromId), 'Exercise', fromId)
     let into = await mustGet(db.exercises.get(intoId), 'Exercise', intoId)
     if (!from.isCustom) throw new Error('Only exercises you added can be merged')
-    if ((from.kind === 'time') !== (into.kind === 'time')) {
-      throw new Error(`${from.name} and ${into.name} can't be merged: one is timed (seconds) and the other counts reps`)
-    }
+    const check = mergeCheck(from, into)
+    if (!check.ok) throw new Error(check.reason)
     const t = now()
     const sets = (await db.sets.where('exerciseId').equals(fromId).toArray()).filter(alive)
     for (const s of sets) {

@@ -1,24 +1,39 @@
 import type { ExerciseKind, Unit } from '../db/types'
+import { kindPolicy } from './kind'
+import { HOLD_STEP, type Suggestion } from './stats'
 
 /** Up to two decimals, no trailing zeros: 135, 62.5, 21.25. */
 const num = (w: number) => String(Math.round(w * 100) / 100)
 
 /** "135 lb × 8"; "BW × 15" / "BW+25 × 8" (bodyweight); "40 lb assist × 8" (assisted); "1:05" (timed). */
 export function formatSet(s: { weight: number; reps: number }, unit: Unit, kind: ExerciseKind = 'weight'): string {
-  if (kind === 'time') return formatSeconds(s.reps)
+  if (kindPolicy(kind).entry === 'duration') return formatSeconds(s.reps)
   return `${weightLabel(s.weight, unit, kind)} × ${s.reps}`
 }
 
 /** "135 lb", "BW", "BW+25", or "40 lb assist" (an assisted set with no assistance is plain "BW"). */
 export function weightLabel(weight: number, unit: Unit, kind: ExerciseKind = 'weight'): string {
-  if (kind === 'bodyweight') return weight > 0 ? `BW+${num(weight)}` : 'BW'
-  if (kind === 'assisted') return weight > 0 ? `${num(weight)} ${unit} assist` : 'BW'
-  return `${num(weight)} ${unit}`
+  const policy = kindPolicy(kind)
+  if (policy.onBodyweight && weight <= 0) return 'BW'
+  return policy.weightText(num(weight), unit)
 }
 
 /** Hold time, always min:sec: "0:45", "1:05", "12:00". */
 export function formatSeconds(sec: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
+
+/** The small line under "Start with": how today's suggestion differs from last time. */
+export function startHint(start: Suggestion | undefined, kind: ExerciseKind, step: number, unit: Unit): string {
+  if (!start) return 'First time'
+  const policy = kindPolicy(kind)
+  if (start.change !== 'same') {
+    // Assisted: a harder load is less assistance, so "up" shows as a minus.
+    const sign = (start.change === 'up') !== (policy.loadDirection < 0) ? '+' : '−'
+    return `${sign}${step} ${policy.weightUnitText(unit)}`
+  }
+  if (policy.entry === 'duration') return `+${formatSeconds(HOLD_STEP)}`
+  return start.weight === 0 && policy.onBodyweight ? 'Beat your last' : 'Same weight'
 }
 
 export function formatDate(t: number): string {
@@ -51,7 +66,7 @@ export function formatRelative(t: number): string {
 
 /** Compact list of sets: "135 lb × 8, 8 · 130 lb × 7" (consecutive sets at the same weight are merged). */
 export function formatSetList(sets: { weight: number; reps: number }[], unit: Unit, kind: ExerciseKind = 'weight'): string {
-  if (kind === 'time') return sets.map((s) => formatSeconds(s.reps)).join(', ')
+  if (kindPolicy(kind).entry === 'duration') return sets.map((s) => formatSeconds(s.reps)).join(', ')
   const runs: { weight: number; reps: number[] }[] = []
   for (const s of sets) {
     const last = runs.at(-1)

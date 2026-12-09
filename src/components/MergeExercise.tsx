@@ -3,27 +3,13 @@ import { useMemo, useState } from 'react'
 import { db } from '../db/db'
 import { mergeExercise } from '../db/repo'
 import { SUB_GROUP_LABELS } from '../db/taxonomy'
-import type { Exercise, ExerciseKind } from '../db/types'
+import type { Exercise } from '../db/types'
 import { useExercises } from '../hooks/data'
+import { mergeCheck } from '../lib/kind'
 import { buildIndex, searchExercises } from '../lib/search'
 import { attempt } from '../store/ui'
 import { SearchIcon } from './Icons'
 import { PinnedFooter } from './ui'
-
-const KIND_NAMES: Record<ExerciseKind, string> = { weight: 'weighted', bodyweight: 'bodyweight', assisted: 'assisted', time: 'timed' }
-
-/** What happens to the logged numbers when the two exercises measure sets differently; null when nothing changes. */
-function kindWarning(from: Exercise, into: Exercise): string | null {
-  if (from.kind === into.kind) return null
-  if ((from.kind === 'time') !== (into.kind === 'time')) return `Can't merge: ${into.name} is ${KIND_NAMES[into.kind]} and ${from.name} is ${KIND_NAMES[from.kind]}.`
-  const meaning: Record<ExerciseKind, string> = {
-    weight: 'the weight lifted',
-    bodyweight: 'weight added to your bodyweight',
-    assisted: 'assistance (less is better)',
-    time: 'seconds',
-  }
-  return `${into.name} is ${KIND_NAMES[into.kind]}, so the weights you logged will count as ${meaning[into.kind]}.`
-}
 
 /**
  * Merge a custom exercise into its library equivalent: pick the library exercise (likely matches
@@ -45,8 +31,9 @@ export function MergeExercise({ exercise, onCancel, onMerged }: { exercise: Exer
   if (!exercises) return <p className="text-sm text-muted">Loading…</p>
 
   if (picked) {
-    const warning = kindWarning(exercise, picked)
-    const blocked = (exercise.kind === 'time') !== (picked.kind === 'time')
+    const check = mergeCheck(exercise, picked)
+    const warning = check.ok ? check.warning : check.reason
+    const blocked = !check.ok
     const n = setCount ?? 0
     return (
       <div className="space-y-4">
