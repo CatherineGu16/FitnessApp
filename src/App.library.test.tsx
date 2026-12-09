@@ -9,14 +9,17 @@ import { go, resetApp } from './test/app'
 beforeEach(resetApp)
 
 describe('muscles and equipment', () => {
-  it('shows the general group, equipment and the specific muscles in the details', async () => {
+  it('shows the general group and equipment under the title, and the muscles at the bottom', async () => {
     await go('#/exercises/seed%3Alat-pulldown')
     render(<App />)
     const flyout = await screen.findByRole('dialog', { name: 'Lat Pulldown' })
-    const muscles = await within(flyout).findByRole('region', { name: 'Muscles' })
-    expect(muscles).toHaveTextContent('Back · Cable · Pull')
-    expect(muscles).toHaveTextContent('Target: Latissimus dorsi (lats)')
-    expect(muscles).toHaveTextContent('Also works: Biceps brachii')
+    expect(await within(flyout).findByText('Back · Cable · Pull')).toBeInTheDocument()
+    const about = within(flyout).getByRole('region', { name: 'About this exercise' })
+    expect(about).toHaveTextContent('Target: Latissimus dorsi (lats)')
+    expect(about).toHaveTextContent('Also works: Biceps brachii')
+    // The muscles come after the history, out of the way of logging.
+    const history = within(flyout).getByRole('heading', { name: 'History' })
+    expect(history.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('edits muscles with a searchable dropdown and removable chips that toggle target', async () => {

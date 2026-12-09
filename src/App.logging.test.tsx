@@ -19,6 +19,16 @@ describe('exercise detail', () => {
     expect(await within(progress).findByRole('img', { name: 'Most reps chart' })).toBeInTheDocument()
   })
 
+  it('shows every set of the last workout, to decide what to lift', async () => {
+    await pastSet('seed:bench-press', 2, 135, 12, 0)
+    await pastSet('seed:bench-press', 2, 135, 12, 1)
+    await pastSet('seed:bench-press', 2, 135, 11, 2)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    expect((await within(flyout).findByText('Last')).parentElement!).toHaveTextContent('135 lb × 12, 12, 11')
+  })
+
   it('needs two days of data before drawing a trend', async () => {
     await history()
     await go('#/exercises/seed%3Atricep-pushdown')
@@ -65,6 +75,8 @@ describe('workouts', () => {
     const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
     const last = (await within(flyout).findByText('Last')).parentElement!
     expect(last).toHaveTextContent('135 lb × 8')
+    // Bests are on the records card, not repeated in the glance card.
+    expect(last.parentElement!).not.toHaveTextContent('Best')
     expect(within(flyout).getByText('Start with').parentElement!).toHaveTextContent('135 lb × 9')
     expect(within(flyout).queryByRole('heading', { name: 'This workout' })).not.toBeInTheDocument()
     // History rows carry the workout's start time on the 24-hour clock.

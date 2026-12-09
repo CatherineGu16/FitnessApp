@@ -1,13 +1,16 @@
 import type { ExerciseKind, Unit } from '../../db/types'
-import { formatDate, formatSet, startHint } from '../../lib/format'
+import { formatDate, formatSet, formatSetList, startHint } from '../../lib/format'
 import type { ExerciseHistory } from '../../lib/workouts'
 
-/** The at-a-glance card: last time, all-time best, and what to do today. */
+/** The at-a-glance card for deciding what to lift: every set of the last workout, and what to do today. Bests live on the records card. */
 export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseHistory; kind: ExerciseKind; unit: Unit; step: number }) {
   return (
-    <section className="card mb-3 grid grid-cols-3 divide-x divide-line text-center">
-      <Glance label="Last" value={summary.last ? formatSet(summary.last, unit, kind) : '—'} sub={summary.lastAt ? formatDate(summary.lastAt) : undefined} />
-      <Glance label="Best" value={summary.best ? formatSet(summary.best, unit, kind) : '—'} />
+    <section className="card mb-3 grid grid-cols-2 divide-x divide-line text-center">
+      <Glance
+        label="Last"
+        value={summary.lastSets.length ? formatSetList(summary.lastSets, unit, kind) : '—'}
+        sub={summary.lastAt ? formatDate(summary.lastAt) : undefined}
+      />
       <Glance
         label="Start with"
         value={summary.start ? formatSet(summary.start, unit, kind) : '—'}

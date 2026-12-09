@@ -10,7 +10,7 @@ import { useExercise, useHistory, useSettings, useToday } from '../hooks/data'
 import { useIsDesktop } from '../hooks/media'
 import { useCloseExercise } from '../hooks/navigation'
 import { attempt } from '../store/ui'
-import { ExerciseInfo } from './exercise/ExerciseInfo'
+import { AboutExercise, ExerciseInfo } from './exercise/ExerciseInfo'
 import { GlanceCard } from './exercise/GlanceCard'
 import { HistoryList } from './exercise/HistoryList'
 import { ProgressCard } from './exercise/ProgressCard'
@@ -89,7 +89,10 @@ export function ExerciseDetail() {
           <RecordsCard sets={summary.all} kind={kind} unit={unit} />
           <ProgressCard sets={summary.all} kind={kind} unit={unit} />
         </div>
-        <HistoryList workouts={summary.workouts} kind={kind} unit={unit} onEdit={setEditing} />
+        <div>
+          <HistoryList workouts={summary.workouts} kind={kind} unit={unit} onEdit={setEditing} />
+          <AboutExercise ex={ex} />
+        </div>
       </div>
 
       <SetEditorSheet set={editing} settings={settings} kind={kind} onClose={() => setEditing(null)} />

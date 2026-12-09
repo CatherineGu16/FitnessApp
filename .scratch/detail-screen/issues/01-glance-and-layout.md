@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] One info line under the title; muscles shown under "About this exercise" at the bottom
-- [ ] Glance card shows Last (whole last workout, with date) and Start with; no Best
-- [ ] Home rows still show Best
-- [ ] Phone and desktop render in the agreed order
+- [x] One info line under the title; muscles shown under "About this exercise" at the bottom
+- [x] Glance card shows Last (whole last workout, with date) and Start with; no Best
+- [x] Home rows still show Best
+- [x] Phone and desktop render in the agreed order
