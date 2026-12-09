@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
 import { buildIndex, findExercises, searchExercises } from './search'
-import { bestE1rm, detectPRs, displaySet, estimated1rm, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
+import { bestE1rm, detectPRs, displaySet, estimated1rm, isBigJump, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
 
 const s = (reps: number, weight: number, performedAt: number, workout = 0) => ({ reps, weight, performedAt, workout })
 /** Local time on a day in November 2026. */
@@ -56,6 +56,23 @@ describe('stats', () => {
       expect(suggestStart([w(135, 12, 12, 12), w(135, 12, 12, 12)], opts)).toEqual({ weight: 140, reps: 8, why: 'toppedOut' })
       // One set short of 12 means not yet.
       expect(suggestStart([w(135, 12, 12, 11)], opts)).toEqual({ weight: 135, reps: 12, why: 'inRange' })
+    })
+
+    it('on a light weight where one step is a big jump, builds to 3 reps past the top before going up', () => {
+      // 15 lb lateral raise: +5 lb is 33%. The old rule sent 15 × 12, 12 straight to 20 × 8, which missed,
+      // stepped back to 15 and looped. Now it builds 13, 14, 15 reps first.
+      const twelves = w(15, 12, 12, 12)
+      expect(suggestStart([twelves, twelves], opts)).toEqual({ weight: 15, reps: 13, why: 'buildingReps', topReps: 15 })
+      expect(suggestStart([w(15, 15, 15), w(15, 14, 13)], opts)).toEqual({ weight: 15, reps: 15, why: 'toppedOutOnce', topReps: 15 })
+      expect(suggestStart([w(15, 15, 15), w(15, 15, 15)], opts)).toEqual({ weight: 20, reps: 8, why: 'toppedOut', topReps: 15 })
+    })
+
+    it('only treats a step over 10% of the weight as a big jump, and only for weighted exercises', () => {
+      expect(isBigJump(45, 5, 'weight')).toBe(true)
+      expect(isBigJump(50, 5, 'weight')).toBe(false)
+      // Added weight sits on top of your bodyweight; assistance comes off it.
+      expect(isBigJump(10, 5, 'bodyweight')).toBe(false)
+      expect(isBigJump(10, 5, 'assisted')).toBe(false)
     })
 
     it('keeps the weight and asks for one more rep than the weakest set when all are in range', () => {

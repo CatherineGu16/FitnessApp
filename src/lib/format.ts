@@ -36,11 +36,14 @@ export function startHint(start: Suggestion | undefined, kind: ExerciseKind, opt
   const policy = kindPolicy(kind)
   const { low, high } = repRange(opts.repCeiling)
   if (!start) return firstTimeHint(policy, low)
+  const top = start.topReps ?? high
   switch (start.why) {
     case 'toppedOut':
-      return `Hit ${high} on every set twice → ${stepText('harder', policy, opts)}`
+      return `Hit ${top} on every set twice → ${stepText('harder', policy, opts)}`
     case 'toppedOutOnce':
-      return `Hit ${high} on every set once: repeat to go up`
+      return `Hit ${top} on every set once: repeat to go up`
+    case 'buildingReps':
+      return `${opts.step} ${opts.unit} is a big jump at ${weightLabel(start.weight, opts.unit, kind)}: build to ${top} reps first`
     case 'missed':
       return `Missed ${low} on every set → ${stepText('easier', policy, opts)}`
     case 'inRange':

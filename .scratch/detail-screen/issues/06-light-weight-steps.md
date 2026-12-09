@@ -4,8 +4,8 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Light weights build to the extended top before going up; heavier ones are unchanged
-- [ ] Reason line names the step, the weight and the rep target
-- [ ] Test reproducing the old up-miss-down loop now progresses
+- [x] Light weights build to the extended top before going up; heavier ones are unchanged
+- [x] Reason line names the step, the weight and the rep target
+- [x] Test reproducing the old up-miss-down loop now progresses

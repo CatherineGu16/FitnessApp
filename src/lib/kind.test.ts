@@ -91,6 +91,11 @@ describe('startHint', () => {
     expect(startHint(start, kind, opts)).toBe(expected)
   })
 
+  it('names the raised target on a light weight', () => {
+    expect(startHint({ weight: 15, reps: 13, why: 'buildingReps', topReps: 15 }, 'weight', opts)).toBe('5 lb is a big jump at 15 lb: build to 15 reps first')
+    expect(startHint({ weight: 20, reps: 8, why: 'toppedOut', topReps: 15 }, 'weight', opts)).toBe('Hit 15 on every set twice → +5 lb')
+  })
+
   it('uses your rep range and weight step', () => {
     expect(startHint(s('toppedOut'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Hit 15 on every set twice → +2.5 kg')
     expect(startHint(s('someShort'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Get every set to 11 first')

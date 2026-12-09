@@ -60,7 +60,7 @@ A set at the heaviest load of its workout; lighter sets before it are warm-ups a
 _Avoid_: work set
 
 **Topping out**:
-Every working set of a workout reaching the top of the rep range. Weight goes up only after topping out in two workouts in a row at the same weight. When the next weight step would be a big jump for a light weight, topping out means reaching 3 reps past the top first.
+Every working set of a workout reaching the top of the rep range. Weight goes up only after topping out in two workouts in a row at the same weight. When the next weight step would be a big jump for a light weight (more than a tenth of it, on a Weighted exercise), topping out means reaching 3 reps past the top first.
 
 **Suggestion**:
 The "Start with" target for an exercise's first set in a workout, worked out from its last workout.

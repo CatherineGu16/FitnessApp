@@ -157,6 +157,8 @@ export type SuggestionReason =
   | 'toppedOutOnce'
   /** Every set reached the bottom: same load, one more rep than the weakest. */
   | 'inRange'
+  /** Past the top of the range on a light load, where a weight step is a big jump: building to `topReps` first. */
+  | 'buildingReps'
   /** The best set reached the bottom, others fell short: same load, every set to the bottom. */
   | 'someShort'
   /** Even the best set fell short: one step easier. */
@@ -172,6 +174,8 @@ export interface Suggestion {
   weight: number
   reps: number
   why: SuggestionReason
+  /** The reps that count as topping out, when a big jump raised it past the top of the range. */
+  topReps?: number
 }
 
 /** Seconds added to a timed hold each workout. */
@@ -182,6 +186,22 @@ export const REP_RANGE_WIDTH = 4
 
 export const repRange = (repCeiling: number) => ({ low: Math.max(1, repCeiling - REP_RANGE_WIDTH), high: repCeiling })
 
+/** A weight step bigger than this share of the load is a big jump: the rep range can't absorb it. */
+export const BIG_JUMP = 0.1
+
+/** On a big jump, how far past the top of the range to build before taking it. */
+export const BIG_JUMP_EXTRA_REPS = 3
+
+/**
+ * Whether adding one weight step to `weight` is a big jump (5 lb on 15 lb dumbbells, not on a 135 lb bar).
+ * Only where the logged weight is the whole load: added weight on bodyweight sits on top of you, and
+ * assistance comes off you, so neither is a share of the real load.
+ */
+export function isBigJump(weight: number, step: number, kind: ExerciseKind): boolean {
+  const policy = kindPolicy(kind)
+  return policy.loadDirection > 0 && !policy.onBodyweight && weight > 0 && step / weight > BIG_JUMP
+}
+
 /**
  * Today's target, from every working set of your last workout (the sets at its top load, so warm-ups
  * don't count), against the target rep range (8–12 by default). `recent` is the exercise's past
@@ -189,6 +209,7 @@ export const repRange = (repCeiling: number) => ({ low: Math.max(1, repCeiling -
  *   - every set reached the top, and did in the workout before at the same load
  *                                      → one step harder (more weight / less assistance) at the bottom of the range
  *   - every set reached the top, the first time at this load → same load, the top of the range again
+ *   - on a light load where a step is a big jump, "the top" is BIG_JUMP_EXTRA_REPS past it, built up one rep at a time
  *   - every set reached the bottom     → same load, one more rep than your weakest set
  *   - some sets fell short, best made it → same load, get every set to the bottom of the range
  *   - even the best set fell short     → one step easier, at the bottom of the range
@@ -214,10 +235,14 @@ export function suggestStart(
 
   // Assisted: a harder load is *less* assistance.
   const harder = policy.loadDirection * opts.step
-  if (weakest >= high) {
-    if (!toppedOutAt(workoutBefore, top.weight, high, opts.kind)) return { weight: top.weight, reps: high, why: 'toppedOutOnce' }
-    return { weight: Math.max(0, top.weight + harder), reps: low, why: 'toppedOut' }
+  const bigJump = isBigJump(top.weight, opts.step, opts.kind)
+  const topReps = bigJump ? high + BIG_JUMP_EXTRA_REPS : high
+  const raised = bigJump ? { topReps } : {}
+  if (weakest >= topReps) {
+    if (!toppedOutAt(workoutBefore, top.weight, topReps, opts.kind)) return { weight: top.weight, reps: topReps, why: 'toppedOutOnce', ...raised }
+    return { weight: Math.max(0, top.weight + harder), reps: low, why: 'toppedOut', ...raised }
   }
+  if (weakest >= high) return { weight: top.weight, reps: weakest + 1, why: 'buildingReps', topReps }
   if (weakest >= low) return { weight: top.weight, reps: weakest + 1, why: 'inRange' }
   if (best >= low) return { weight: top.weight, reps: low, why: 'someShort' }
   const easier = top.weight - harder
