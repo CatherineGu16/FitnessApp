@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { db, DEFAULT_SETTINGS } from '../db/db'
+import { pendingChangeCount } from '../db/repo'
 import type { Exercise, SetEntry, Settings } from '../db/types'
 import { dayKey, WORKOUT_GAP, workoutStarts } from '../lib/stats'
 import { buildHistory, currentWorkout, type ExerciseHistory, type Workouts } from '../lib/workouts'
@@ -27,7 +28,7 @@ export function useAllSets(): SetEntry[] | undefined {
 }
 
 export function usePendingCount(): number {
-  return useLiveQuery(() => db.outbox.count(), []) ?? 0
+  return useLiveQuery(pendingChangeCount, []) ?? 0
 }
 
 export interface WorkoutHistory {

@@ -1,22 +1,13 @@
 import { liveQuery } from 'dexie'
 import { create } from 'zustand'
-import { db } from '../db/db'
 import { acceptIncoming } from '../db/incoming'
-import { enqueueAllForFullSync } from '../db/repo'
+import { enqueueAllForFullSync, markSynced, pendingChangeCount, pendingChanges } from '../db/repo'
 import type { OutboxEntry } from '../db/types'
 import { clearCredentials, loadConfig, loadToken, saveConfig, saveToken, type SyncConfig } from './credentials'
 import { DATA_DIR, fileForRecord, localRecordsFor, parse, serialize, SETS_DIR, tableForFile } from './files'
 import { AuthError, ConflictError, GitHubClient, HttpError, NetworkError } from './github'
 
 type Remote = Pick<GitHubClient, 'listDir' | 'getFile' | 'putFile'>
-
-/** Drop an outbox entry only if the record wasn't edited again while we were syncing it. */
-async function removeIfUnchanged(e: OutboxEntry) {
-  await db.transaction('rw', db.outbox, async () => {
-    const cur = await db.outbox.get([e.table, e.recordId])
-    if (cur && cur.queuedAt === e.queuedAt) await db.outbox.delete([e.table, e.recordId])
-  })
-}
 
 /**
  * One full sync pass:
@@ -27,12 +18,12 @@ async function removeIfUnchanged(e: OutboxEntry) {
  * Optimistic concurrency via blob sha; on conflict the file is re-pulled and retried.
  */
 export async function syncOnce(remote: Remote, cfg: SyncConfig, onProgress?: (cfg: SyncConfig) => Promise<void>) {
-  const snapshot = await db.outbox.toArray()
+  const snapshot = await pendingChanges()
   const dirty = new Map<string, OutboxEntry[]>()
   for (const e of snapshot) {
     const path = await fileForRecord(e.table, e.recordId)
     if (!path) {
-      await removeIfUnchanged(e)
+      await markSynced(e)
       continue
     }
     dirty.set(path, [...(dirty.get(path) ?? []), e])
@@ -67,7 +58,7 @@ export async function syncOnce(remote: Remote, cfg: SyncConfig, onProgress?: (cf
         throw e
       }
     }
-    for (const e of dirty.get(path) ?? []) await removeIfUnchanged(e)
+    for (const e of dirty.get(path) ?? []) await markSynced(e)
     cfg = { ...cfg, shas }
     await onProgress?.(cfg)
   }
@@ -137,7 +128,7 @@ export function syncNow(): Promise<void> {
       await saveConfig(next)
       failures = 0
       set({ status: 'idle', error: null, lastSyncAt: next.lastSyncAt })
-      if ((await db.outbox.count()) > 0) schedule(2_000)
+      if ((await pendingChangeCount()) > 0) schedule(2_000)
     } catch (e) {
       if (!current()) return
       if (e instanceof NetworkError) {
@@ -217,7 +208,7 @@ export async function initSync() {
     if (document.visibilityState === 'visible') void syncNow()
   })
   // Push local changes a few seconds after they happen (batches rapid set logging).
-  liveQuery(() => db.outbox.count()).subscribe((n) => {
+  liveQuery(pendingChangeCount).subscribe((n) => {
     const { status } = useSync.getState()
     if (n > 0 && client && (status === 'idle' || status === 'offline')) schedule(5_000)
   })

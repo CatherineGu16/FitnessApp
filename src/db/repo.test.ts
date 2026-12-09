@@ -270,6 +270,17 @@ describe('offline outbox', () => {
     expect(entries.map((e) => e.table).sort()).toEqual(['sets', 'settings'])
   })
 
+  it('keeps a change queued if the record was edited again while it was syncing', async () => {
+    const set = await repo.logSet({ exerciseId: BENCH, reps: 8, weight: 135, unit: 'lb' })
+    const [sent] = await repo.pendingChanges()
+    await repo.updateSet(set.id, { reps: 9 })
+    await repo.markSynced(sent)
+    expect(await repo.pendingChangeCount()).toBe(1)
+    const [latest] = await repo.pendingChanges()
+    await repo.markSynced(latest)
+    expect(await repo.pendingChangeCount()).toBe(0)
+  })
+
   it('does not queue anything when a write fails', async () => {
     await expect(repo.logSet({ exerciseId: 'nope', reps: 5, weight: 5, unit: 'lb' })).rejects.toThrow()
     await expect(repo.updateSettings({ repCeiling: 0 })).rejects.toThrow()

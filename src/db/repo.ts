@@ -2,14 +2,14 @@
  * All writes go through this module. Each write:
  *   1. saves to IndexedDB immediately (works fully offline), and
  *   2. records the change in the `outbox` in the same transaction,
- * so nothing is lost if the tab closes before it syncs. The sync engine (phase 6) drains the
- * outbox and must only delete an entry if its `queuedAt` is unchanged since it read it.
+ * so nothing is lost if the tab closes before it syncs. Sync reads the outbox with pendingChanges and
+ * clears what made it up with markSynced (bottom of this file).
  */
 import { newId } from '../lib/id'
 import { mergeCheck } from '../lib/kind'
 import { db, DEFAULT_SETTINGS } from './db'
 import { MUSCLE_LABELS, SUB_GROUP_TO_BODY_PART } from './taxonomy'
-import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, SetEntry, Settings, SubGroup, SyncedTable, Unit } from './types'
+import type { Equipment, Exercise, ExerciseKind, Movement, MuscleMap, OutboxEntry, SetEntry, Settings, SubGroup, SyncedTable, Unit } from './types'
 
 // Strictly increasing timestamps, so two writes in the same millisecond still order correctly
 // (set order within a day, and last-write-wins during sync).
@@ -319,4 +319,20 @@ export function enqueueAllForFullSync(): Promise<void> {
 
 export function pendingChangeCount(): Promise<number> {
   return db.outbox.count()
+}
+
+/** Local changes waiting to go up. */
+export function pendingChanges(): Promise<OutboxEntry[]> {
+  return db.outbox.toArray()
+}
+
+/**
+ * Clear a change that made it up. Skipped if the record was edited again after `entry` was read:
+ * enqueue gave it a newer `queuedAt`, and that edit still has to go up.
+ */
+export function markSynced(entry: OutboxEntry): Promise<void> {
+  return db.transaction('rw', db.outbox, async () => {
+    const cur = await db.outbox.get([entry.table, entry.recordId])
+    if (cur && cur.queuedAt === entry.queuedAt) await db.outbox.delete([entry.table, entry.recordId])
+  })
 }
