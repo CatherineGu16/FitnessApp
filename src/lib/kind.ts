@@ -16,7 +16,7 @@ export interface KindPolicy {
   weightMeaning: string
   /** Personal records card; `weight` is null when the kind has no weight record. */
   recordLabels: { weight: string | null; reps: string }
-  /** The "New PR" toast. */
+  /** The "New PR" toast. A reps PR beats your reps at that load or harder, not your most reps ever. */
   prLabels: Record<PRKind, string>
   /** Progress chart. */
   metricLabels: Record<Metric, string>
@@ -47,7 +47,7 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     badge: '',
     weightMeaning: 'the weight lifted',
     recordLabels: { weight: 'Heaviest', reps: 'Most reps' },
-    prLabels: { weight: 'Heaviest weight', reps: 'Most reps' },
+    prLabels: { weight: 'Heaviest weight', reps: 'Most reps at this weight' },
     metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps' },
     weightFieldLabel: sameUnit,
     weightUnitText: sameUnit,
@@ -64,7 +64,7 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     badge: 'Bodyweight',
     weightMeaning: 'weight added to your bodyweight',
     recordLabels: { weight: 'Most added', reps: 'Most reps' },
-    prLabels: { weight: 'Heaviest weight', reps: 'Most reps' },
+    prLabels: { weight: 'Heaviest weight', reps: 'Most reps at this weight' },
     metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps' },
     weightFieldLabel: (unit) => `Added ${unit}`,
     weightUnitText: sameUnit,
@@ -81,7 +81,7 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     badge: 'Assisted',
     weightMeaning: 'assistance (less is better)',
     recordLabels: { weight: 'Least assist', reps: 'Most reps' },
-    prLabels: { weight: 'Least assistance', reps: 'Most reps' },
+    prLabels: { weight: 'Least assistance', reps: 'Most reps at this assistance' },
     metricLabels: { topWeight: 'Assistance', maxReps: 'Most reps' },
     weightFieldLabel: (unit) => `Assist ${unit}`,
     weightUnitText: (unit) => `${unit} assist`,

@@ -60,6 +60,8 @@ describe('kind policy', () => {
   it('names PRs and records in each kind’s terms', () => {
     expect(kindPolicy('assisted').prLabels.weight).toBe('Least assistance')
     expect(kindPolicy('time').prLabels.reps).toBe('Longest hold')
+    expect(kindPolicy('weight').prLabels.reps).toBe('Most reps at this weight')
+    expect(kindPolicy('assisted').prLabels.reps).toBe('Most reps at this assistance')
     expect(kindPolicy('time').recordLabels.weight).toBeNull()
     expect(kindPolicy('assisted').metricLabels.topWeight).toBe('Assistance')
   })

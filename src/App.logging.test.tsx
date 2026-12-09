@@ -312,6 +312,18 @@ describe('PRs', () => {
     expect(await screen.findByText('🏆 New PR — Heaviest weight')).toBeInTheDocument()
   })
 
+  it('names a reps PR by its load, since it may not be your most reps ever', async () => {
+    await pastSet('seed:bench-press', 3, 135, 12)
+    await pastSet('seed:bench-press', 2, 140, 8)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    await logIn(flyout, '140', '9')
+    expect(await screen.findByText('🏆 New PR — Most reps at this weight')).toBeInTheDocument()
+    // The records card's "Most reps" is still the all-time most.
+    expect(within(flyout).getByText('Most reps').nextElementSibling).toHaveTextContent('135 lb × 12')
+  })
+
   it('never calls a set logged for an earlier day a PR', async () => {
     await pastSet('seed:bench-press', 3, 135, 8)
     await go('#/exercises/seed%3Abench-press')
