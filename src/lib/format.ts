@@ -1,6 +1,7 @@
 import type { ExerciseKind, Unit } from '../db/types'
 import { kindPolicy, type KindPolicy } from './kind'
 import { HOLD_STEP, repRange, type Suggestion } from './stats'
+import type { NextSet } from './workouts'
 
 /** Up to two decimals, no trailing zeros: 135, 62.5, 21.25. */
 const num = (w: number) => String(Math.round(w * 100) / 100)
@@ -55,6 +56,21 @@ export function startHint(start: Suggestion | undefined, kind: ExerciseKind, opt
       return `Lightest it goes: aim for ${low}`
     case 'longerHold':
       return `${HOLD_STEP} seconds past your longest hold`
+  }
+}
+
+/** The reason line under "Next set", mid-workout: how it follows from the set just logged. */
+export function nextSetHint(next: NextSet, last: { weight: number; reps: number }, kind: ExerciseKind, opts: { unit: Unit; step: number; repCeiling: number }): string {
+  const policy = kindPolicy(kind)
+  switch (next.why) {
+    case 'warmUpDone':
+      return 'Warm-up done: your working weight'
+    case 'match':
+      return policy.entry === 'duration' ? 'Match your last hold' : 'Match your last set'
+    case 'underRange':
+      return `Under ${repRange(opts.repCeiling).low} → ${stepText('easier', policy, opts)} for the rest`
+    case 'tooLight':
+      return `${last.reps} at ${weightLabel(last.weight, opts.unit, kind)} is too light → ${stepText('harder', policy, opts)}`
   }
 }
 

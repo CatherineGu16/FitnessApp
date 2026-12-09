@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
 import type { Exercise, ExerciseKind, SetEntry, Settings, Unit } from '../db/types'
 import { WORKOUT_GAP, workoutStarts } from './stats'
-import { buildHistory, currentWorkout, newRecords } from './workouts'
+import { buildHistory, currentWorkout, newRecords, nextSetAfter } from './workouts'
 
 const settings: Settings = { id: 'app', updatedAt: 0, unit: 'lb', repCeiling: 12, weightStep: { lb: 5, kg: 2.5 } }
 const exercise = (id: string, kind: ExerciseKind = 'weight'): Exercise => ({ ...SEED_EXERCISES[0], id, kind })
@@ -100,9 +100,9 @@ describe('buildHistory', () => {
   })
 
   describe('next set prefill', () => {
-    it('copies the last set of the current workout', () => {
-      const sets = [set('bench', at(3, 9), 135, 12), set('bench', at(5, 7), 150, 3)]
-      expect(historyAt(at(5, 7, 5), sets).get('bench')!.next).toEqual({ weight: 150, reps: 3 })
+    it('follows from the last set of the current workout', () => {
+      const sets = [set('bench', at(3, 9), 135, 10), set('bench', at(5, 7), 135, 9)]
+      expect(historyAt(at(5, 7, 5), sets).get('bench')!.next).toEqual({ weight: 135, reps: 9, why: 'match' })
     })
 
     it('uses the suggestion for the first set of a workout', () => {
@@ -162,5 +162,51 @@ describe('newRecords', () => {
   it('never makes a set logged for an earlier day a PR', () => {
     const history = before('weight', set('x', at(3, 9), 135, 8))
     expect(newRecords(history, logged(200, 8), { ...live, backdated: true })).toEqual([])
+  })
+})
+
+describe('nextSetAfter', () => {
+  const opts = { kind: 'weight' as ExerciseKind, repCeiling: 12, step: 5 }
+  const plan = { weight: 140, reps: 8, why: 'toppedOut' as const }
+
+  const sets = (...list: [number, number][]) => list.map(([weight, reps]) => ({ weight, reps }))
+
+  it.each<[string, { weight: number; reps: number }[], { weight: number; reps: number; why: string }]>([
+    ['a warm-up lighter than the plan', sets([95, 10]), { weight: 140, reps: 8, why: 'warmUpDone' }],
+    ['two warm-ups', sets([95, 10], [115, 6]), { weight: 140, reps: 8, why: 'warmUpDone' }],
+    ['a set in the range', sets([140, 9]), { weight: 140, reps: 9, why: 'match' }],
+    ['a set at the top', sets([140, 12]), { weight: 140, reps: 12, why: 'match' }],
+    ['a set under the range', sets([140, 6]), { weight: 135, reps: 8, why: 'underRange' }],
+    ['easing off, then a set in the range', sets([140, 6], [135, 8]), { weight: 135, reps: 8, why: 'match' }],
+    ['a set 2+ past the top', sets([140, 14]), { weight: 145, reps: 8, why: 'tooLight' }],
+  ])('weighted, after %s', (_case, thisWorkout, expected) => {
+    expect(nextSetAfter(thisWorkout, plan, opts)).toEqual(expected)
+  })
+
+  it('after easing off with no plan to go back to, matches the set', () => {
+    expect(nextSetAfter([{ weight: 135, reps: 8 }], undefined, opts)).toEqual({ weight: 135, reps: 8, why: 'match' })
+  })
+
+  it('on a light weight, too light means 2 past the raised top', () => {
+    expect(nextSetAfter([{ weight: 15, reps: 14 }], undefined, opts).why).toBe('match')
+    expect(nextSetAfter([{ weight: 15, reps: 17 }], undefined, opts)).toEqual({ weight: 20, reps: 8, why: 'tooLight' })
+  })
+
+  it('stays on the lightest load rather than going below it', () => {
+    expect(nextSetAfter([{ weight: 5, reps: 4 }], undefined, opts)).toEqual({ weight: 5, reps: 4, why: 'match' })
+  })
+
+  it('assisted: easing off is more assistance, too light is less', () => {
+    const a = { ...opts, kind: 'assisted' as ExerciseKind }
+    expect(nextSetAfter([{ weight: 40, reps: 6 }], undefined, a)).toEqual({ weight: 45, reps: 8, why: 'underRange' })
+    expect(nextSetAfter([{ weight: 40, reps: 14 }], undefined, a)).toEqual({ weight: 35, reps: 8, why: 'tooLight' })
+    // More assistance than planned is a warm-up.
+    expect(nextSetAfter([{ weight: 60, reps: 10 }], { weight: 40, reps: 8, why: 'inRange' }, a).why).toBe('warmUpDone')
+  })
+
+  it('timed holds and free bodyweight repeat the last set', () => {
+    expect(nextSetAfter([{ weight: 0, reps: 45 }], undefined, { ...opts, kind: 'time' })).toEqual({ weight: 0, reps: 45, why: 'match' })
+    expect(nextSetAfter([{ weight: 0, reps: 5 }], undefined, { ...opts, kind: 'bodyweight' })).toEqual({ weight: 0, reps: 5, why: 'match' })
+    expect(nextSetAfter([{ weight: 0, reps: 20 }], undefined, { ...opts, kind: 'bodyweight' })).toEqual({ weight: 0, reps: 20, why: 'match' })
   })
 })

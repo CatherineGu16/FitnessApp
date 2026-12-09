@@ -6,7 +6,7 @@ import type { Exercise, Settings } from '../../db/types'
 import { formatDate, formatSet } from '../../lib/format'
 import { kindPolicy } from '../../lib/kind'
 import { displaySet, onDay, shiftDay } from '../../lib/stats'
-import { newRecords, type ExerciseHistory } from '../../lib/workouts'
+import { newRecords, nextSetAfter, type ExerciseHistory } from '../../lib/workouts'
 import { attempt, toast, useUI, type HoldMode } from '../../store/ui'
 import { HoldTimer } from './HoldTimer'
 
@@ -18,9 +18,10 @@ import { HoldTimer } from './HoldTimer'
  * Undo; live sets can also announce a PR, imported ones can't. Timed holds are either typed in
  * (min : sec) or timed with Start/Stop; the choice is remembered on this device.
  *
- * The prefill is the initial state (this workout's last set, else the suggestion), so it's there on
- * the first render and never overwrites what you type. Render with a `key` of exercise + unit to
- * start fresh for another exercise; after each logged set the steppers keep what you just logged.
+ * The prefill is the initial state (the next set, see ExerciseHistory.next), so it's there on the
+ * first render and never overwrites what you type. Render with a `key` of exercise + unit to start
+ * fresh for another exercise. After each live set the steppers move to the next set (nextSetAfter),
+ * so the Log button already names it; after a set for an earlier day they keep what you logged.
  */
 export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summary: ExerciseHistory; settings: Settings; today: string }) {
   const unit = settings.unit
@@ -47,7 +48,13 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
     const set = await attempt(() => logSet({ exerciseId: ex.id, reps: seconds ?? reps, weight, unit, performedAt }))
     setSaving(false)
     if (!set) return
-    if (seconds !== undefined) setReps(seconds)
+    // A set logged for an earlier day isn't part of this workout, so the steppers keep it.
+    if (!backdating) {
+      const thisWorkout = [...summary.current, displaySet(set, unit)]
+      const next = nextSetAfter(thisWorkout, summary.start, { kind, repCeiling: settings.repCeiling, step: settings.weightStep[unit] })
+      setWeight(next.weight)
+      setReps(next.reps)
+    }
     navigator.vibrate?.(25)
     const undo = { label: 'Undo', run: () => void attempt(() => deleteSet(set.id)) }
     // `summary` comes from the render that was tapped, so it's the history from before this set.

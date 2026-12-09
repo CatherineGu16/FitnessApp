@@ -26,6 +26,8 @@ export function ExerciseRow({
   const doneNow = summary?.current.length ?? 0
   const last = summary?.last && formatSet(summary.last, unit, bw)
   const best = summary?.best && formatSet(summary.best, unit, bw)
+  // The same Next as the exercise's own screen: the next set mid-workout, else the suggestion.
+  const next = doneNow > 0 ? summary?.next : summary?.start
   const target = ex.muscles.target[0]
   return (
     <div className="flex items-center gap-1 border-b border-line last:border-b-0">
@@ -58,7 +60,7 @@ export function ExerciseRow({
                 Best <span className="text-fg">{best}</span>
               </span>
             )}
-            {summary.start && <span className="font-semibold text-accent">Next {formatSet(summary.start, unit, bw)}</span>}
+            {next && <span className="font-semibold text-accent">Next {formatSet(next, unit, bw)}</span>}
           </div>
         ) : (
           <div className="mt-0.5 text-sm text-muted">

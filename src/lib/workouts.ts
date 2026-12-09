@@ -1,6 +1,21 @@
 import type { Exercise, ExerciseKind, SetEntry, Settings, Unit } from '../db/types'
 import { kindPolicy } from './kind'
-import { detectPRs, displaySet, lastWorkoutSets, norm, suggestStart, topSet, WORKOUT_GAP, type NormSet, type PRKind, type Suggestion } from './stats'
+import {
+  BIG_JUMP_EXTRA_REPS,
+  detectPRs,
+  displaySet,
+  isBigJump,
+  lastWorkoutSets,
+  load,
+  norm,
+  repRange,
+  suggestStart,
+  topSet,
+  WORKOUT_GAP,
+  type NormSet,
+  type PRKind,
+  type Suggestion,
+} from './stats'
 
 /** A set in the display unit and its workout, with the stored row it came from (for editing). */
 export interface HistorySet extends NormSet {
@@ -42,8 +57,11 @@ export interface ExerciseHistory {
   workouts: WorkoutSets[]
   /** Every set, oldest first. */
   all: HistorySet[]
-  /** Prefill for the next set: this workout's last set, else the suggestion, else the last workout's last set. */
-  next: { weight: number; reps: number }
+  /**
+   * The next set: in the current workout, worked out from the last set logged (`why` says how);
+   * otherwise the suggestion, else the last workout's last set, else the kind's first-set defaults.
+   */
+  next: { weight: number; reps: number; why?: NextSetReason }
 }
 
 /**
@@ -76,7 +94,7 @@ function exerciseHistory(ex: Exercise, sets: SetEntry[], settings: Settings, wor
     past.map((w) => w.sets),
     { repCeiling: settings.repCeiling, step: settings.weightStep[unit], kind: ex.kind },
   )
-  const seed = current.at(-1) ?? start ?? lastSets.at(-1)
+  const seed = start ?? lastSets.at(-1)
   return {
     last: topSet(lastSets, ex.kind),
     lastSets,
@@ -87,8 +105,68 @@ function exerciseHistory(ex: Exercise, sets: SetEntry[], settings: Settings, wor
     current,
     workouts: past,
     all,
-    next: seed ? { weight: seed.weight, reps: seed.reps } : kindPolicy(ex.kind).firstSetDefaults(unit),
+    next: current.length
+      ? nextSetAfter(current, start, { kind: ex.kind, repCeiling: settings.repCeiling, step: settings.weightStep[unit] })
+      : seed
+        ? { weight: seed.weight, reps: seed.reps }
+        : kindPolicy(ex.kind).firstSetDefaults(unit),
   }
+}
+
+/** How the next set follows from the one just logged, under straight sets (ADR 0001). */
+export type NextSetReason =
+  /** Lighter than the planned weight, so it was a warm-up: on to the working weight. */
+  | 'warmUpDone'
+  /** In the rep range: do it again. */
+  | 'match'
+  /** Under the bottom of the range: one step easier for the rest of the workout. */
+  | 'underRange'
+  /** Two or more reps past the top (the raised top on a light weight): the weight was too light, one step harder. */
+  | 'tooLight'
+
+export interface NextSet {
+  weight: number
+  reps: number
+  why: NextSetReason
+}
+
+/** Reps past the top of the range that show a working weight was too light. */
+export const TOO_LIGHT_EXTRA_REPS = 2
+
+/**
+ * The next set after the sets logged so far in this workout (`sets`, in order, display unit; at least
+ * one). Weight only ever goes up mid-workout to correct one that was clearly too light; otherwise it
+ * holds, or eases off a step after a set below the range. Sets lighter than the plan are warm-ups
+ * until the plan's weight is reached, never after. Timed holds and free bodyweight have no load to
+ * change, so they repeat the last set.
+ */
+export function nextSetAfter(
+  sets: { weight: number; reps: number }[],
+  plan: Suggestion | undefined,
+  opts: { kind: ExerciseKind; repCeiling: number; step: number },
+): NextSet {
+  const last = sets[sets.length - 1]
+  const policy = kindPolicy(opts.kind)
+  const match: NextSet = { weight: last.weight, reps: last.reps, why: 'match' }
+  if (policy.entry === 'duration' || (policy.onBodyweight && policy.loadDirection > 0 && last.weight === 0)) return match
+  const belowPlan = (s: { weight: number }) => !!plan && load(s.weight, opts.kind) < load(plan.weight, opts.kind)
+  if (plan && sets.every(belowPlan)) return { weight: plan.weight, reps: plan.reps, why: 'warmUpDone' }
+
+  const { low, high } = repRange(opts.repCeiling)
+  const top = isBigJump(last.weight, opts.step, opts.kind) ? high + BIG_JUMP_EXTRA_REPS : high
+  // Assisted: a harder load is *less* assistance.
+  const harder = policy.loadDirection * opts.step
+  if (last.reps < low) {
+    const easier = last.weight - harder
+    // Can't go below an empty load: stay on it.
+    if (easier < 0 || (!policy.onBodyweight && easier === 0)) return match
+    return { weight: easier, reps: low, why: 'underRange' }
+  }
+  if (last.reps >= top + TOO_LIGHT_EXTRA_REPS) {
+    const heavier = Math.max(0, last.weight + harder)
+    if (heavier !== last.weight) return { weight: heavier, reps: low, why: 'tooLight' }
+  }
+  return match
 }
 
 /**

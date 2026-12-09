@@ -14,7 +14,8 @@ describe('exercise detail', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
     const progress = await screen.findByRole('region', { name: 'Progress' })
-    expect(await within(progress).findByRole('img', { name: 'Estimated 1RM chart' })).toBeInTheDocument()
+    // The first chart in a run also loads the charting library, which can take a while.
+    expect(await within(progress).findByRole('img', { name: 'Estimated 1RM chart' }, { timeout: 5000 })).toBeInTheDocument()
     expect(within(progress).queryByRole('radiogroup', { name: 'Chart metric' })).not.toBeInTheDocument()
     // 50 × 10 → 66.7, shown to the nearest pound with the set it came from.
     const best = screen.getByText('Best e1RM').parentElement!
@@ -139,7 +140,7 @@ describe('the Log button and pinned actions', () => {
 })
 
 describe('suggestions', () => {
-  it('prefills the first set of the day from the suggestion, and the suggestion holds for the rest of the day', async () => {
+  it('prefills the first set from the suggestion, then suggests the next set after each one', async () => {
     // The last two workouts: every set reached 12 at 135 → today's suggestion is 140 × 8.
     await pastSet('seed:bench-press', 5, 135, 12, 0)
     await pastSet('seed:bench-press', 5, 135, 12, 1)
@@ -157,9 +158,16 @@ describe('suggestions', () => {
     fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: '6' } })
     fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
     expect(await todayIn(flyout)).toHaveTextContent('140 lb × 6')
-    // Same plan all day; the next set copies the one just logged.
-    expect(start).toHaveTextContent('140 lb × 8')
-    expect(within(flyout).getByLabelText('Reps')).toHaveValue(6)
+    // Under 8: ease off a step for the rest, on the glance card and in the steppers.
+    const next = (await within(flyout).findByText('Next set')).parentElement!
+    expect(next).toHaveTextContent('135 lb × 8')
+    expect(next).toHaveTextContent('Under 8 → −5 lb for the rest')
+    await waitFor(() => expect(within(flyout).getByLabelText('lb')).toHaveValue(135))
+    expect(within(flyout).getByLabelText('Reps')).toHaveValue(8)
+    expect(within(flyout).getByRole('button', { name: LOG })).toHaveTextContent('Log 135 lb × 8')
+    // Home's Next says the same.
+    await go('#/')
+    expect(await screen.findByRole('link', { name: /^Bench Press/ })).toHaveTextContent('Next 135 lb × 8')
   })
 })
 

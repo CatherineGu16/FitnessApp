@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ExerciseKind } from '../db/types'
-import { formatSet, startHint } from './format'
+import { formatSet, nextSetHint, startHint } from './format'
 import { EXERCISE_KINDS, kindPolicy, mergeCheck, weightCounts } from './kind'
 import { load, type SuggestionReason } from './stats'
 
@@ -99,6 +99,22 @@ describe('startHint', () => {
   it('uses your rep range and weight step', () => {
     expect(startHint(s('toppedOut'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Hit 15 on every set twice → +2.5 kg')
     expect(startHint(s('someShort'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Get every set to 11 first')
+  })
+})
+
+describe('nextSetHint', () => {
+  const opts = { unit: 'lb' as const, step: 5, repCeiling: 12 }
+  const last = { weight: 140, reps: 14 }
+
+  it.each<[ExerciseKind, Parameters<typeof nextSetHint>[0], { weight: number; reps: number }, string]>([
+    ['weight', { weight: 140, reps: 8, why: 'warmUpDone' }, { weight: 95, reps: 10 }, 'Warm-up done: your working weight'],
+    ['weight', { weight: 140, reps: 9, why: 'match' }, { weight: 140, reps: 9 }, 'Match your last set'],
+    ['time', { weight: 0, reps: 45, why: 'match' }, { weight: 0, reps: 45 }, 'Match your last hold'],
+    ['weight', { weight: 135, reps: 8, why: 'underRange' }, { weight: 140, reps: 6 }, 'Under 8 → −5 lb for the rest'],
+    ['assisted', { weight: 45, reps: 8, why: 'underRange' }, { weight: 40, reps: 6 }, 'Under 8 → 5 lb more assist for the rest'],
+    ['weight', { weight: 145, reps: 8, why: 'tooLight' }, last, '14 at 140 lb is too light → +5 lb'],
+  ])('%s: %j reads %s', (kind, next, lastSet, expected) => {
+    expect(nextSetHint(next, lastSet, kind, opts)).toBe(expected)
   })
 })
 

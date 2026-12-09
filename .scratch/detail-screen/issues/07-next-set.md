@@ -4,8 +4,8 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Each rule from the design table is a test, per kind
-- [ ] Steppers and the Log button show the next set after logging
-- [ ] Glance card shows Next set + reason mid-workout; Home's "Next" matches it
+- [x] Each rule from the design table is a test, per kind
+- [x] Steppers and the Log button show the next set after logging
+- [x] Glance card shows Next set + reason mid-workout; Home's "Next" matches it
