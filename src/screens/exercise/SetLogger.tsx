@@ -5,8 +5,8 @@ import { deleteSet, logSet } from '../../db/repo'
 import type { Exercise, Settings } from '../../db/types'
 import { formatDate, formatSet } from '../../lib/format'
 import { kindPolicy } from '../../lib/kind'
-import { detectPRs, displaySet, onDay, shiftDay } from '../../lib/stats'
-import type { ExerciseHistory } from '../../lib/workouts'
+import { displaySet, onDay, shiftDay } from '../../lib/stats'
+import { newRecords, type ExerciseHistory } from '../../lib/workouts'
 import { attempt, toast, useUI, type HoldMode } from '../../store/ui'
 import { HoldTimer } from './HoldTimer'
 
@@ -43,7 +43,6 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
   /** Log the steppers' set, or a hold timed by the timer (`seconds`). */
   const onLog = async (seconds?: number) => {
     setSaving(true)
-    const previous = summary.all
     const performedAt = backdating ? onDay(logDay, Date.now()) : undefined
     const set = await attempt(() => logSet({ exerciseId: ex.id, reps: seconds ?? reps, weight, unit, performedAt }))
     setSaving(false)
@@ -51,8 +50,8 @@ export function SetLogger({ ex, summary, settings, today }: { ex: Exercise; summ
     if (seconds !== undefined) setReps(seconds)
     navigator.vibrate?.(25)
     const undo = { label: 'Undo', run: () => void attempt(() => deleteSet(set.id)) }
-    // An imported set isn't a new PR "today"; it just lands in history.
-    const prs = backdating ? [] : detectPRs(displaySet(set, unit), previous, kind)
+    // `summary` comes from the render that was tapped, so it's the history from before this set.
+    const prs = newRecords(summary, set, { kind, unit, backdated: backdating })
     if (prs.length) {
       navigator.vibrate?.([30, 60, 30])
       toast(`🏆 New PR — ${prs.map((p) => policy.prLabels[p]).join(' · ')}`, 'pr', undo)

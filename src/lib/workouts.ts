@@ -1,6 +1,6 @@
-import type { Exercise, SetEntry, Settings } from '../db/types'
+import type { Exercise, ExerciseKind, SetEntry, Settings, Unit } from '../db/types'
 import { kindPolicy } from './kind'
-import { lastWorkoutSets, norm, suggestStart, topSet, WORKOUT_GAP, type NormSet, type Suggestion } from './stats'
+import { detectPRs, displaySet, lastWorkoutSets, norm, suggestStart, topSet, WORKOUT_GAP, type NormSet, type PRKind, type Suggestion } from './stats'
 
 /** A set in the display unit and its workout, with the stored row it came from (for editing). */
 export interface HistorySet extends NormSet {
@@ -85,6 +85,19 @@ function exerciseHistory(ex: Exercise, sets: SetEntry[], settings: Settings, wor
     all,
     next: seed ? { weight: seed.weight, reps: seed.reps } : kindPolicy(ex.kind).firstSetDefaults(unit),
   }
+}
+
+/**
+ * The PRs a set just logged sets, against the exercise's history from before it. A set logged for an
+ * earlier day lands in history but is never a PR, since it wasn't done today.
+ */
+export function newRecords(
+  before: ExerciseHistory,
+  set: Pick<SetEntry, 'weight' | 'reps' | 'unit'>,
+  opts: { kind: ExerciseKind; unit: Unit; backdated: boolean },
+): PRKind[] {
+  if (opts.backdated) return []
+  return detectPRs(displaySet(set, opts.unit), before.all, opts.kind)
 }
 
 /** Sets grouped by workout, leaving out the current one, newest workout first. */

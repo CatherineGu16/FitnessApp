@@ -296,6 +296,34 @@ describe('past dates', () => {
   })
 })
 
+describe('PRs', () => {
+  const logIn = async (flyout: HTMLElement, weight: string, reps: string) => {
+    fireEvent.change(await within(flyout).findByLabelText('lb'), { target: { value: weight } })
+    fireEvent.change(within(flyout).getByLabelText('Reps'), { target: { value: reps } })
+    fireEvent.click(within(flyout).getByRole('button', { name: LOG }))
+  }
+
+  it('celebrates a set that beats a record', async () => {
+    await pastSet('seed:bench-press', 3, 135, 8)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    await logIn(flyout, '140', '8')
+    expect(await screen.findByText('🏆 New PR — Heaviest weight')).toBeInTheDocument()
+  })
+
+  it('never calls a set logged for an earlier day a PR', async () => {
+    await pastSet('seed:bench-press', 3, 135, 8)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    const flyout = await screen.findByRole('dialog', { name: 'Bench Press' })
+    fireEvent.click(await within(flyout).findByRole('button', { name: 'Log for an earlier day' }))
+    await logIn(flyout, '200', '8')
+    expect(await screen.findByText('Logged 200 lb × 8 for Yesterday ✓')).toBeInTheDocument()
+    expect(screen.queryByText(/New PR/)).not.toBeInTheDocument()
+  })
+})
+
 describe('undo', () => {
   it('confirms each logged set with an Undo that removes it', async () => {
     await go('#/exercises/seed%3Abench-press')

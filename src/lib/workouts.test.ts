@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
 import type { Exercise, ExerciseKind, SetEntry, Settings, Unit } from '../db/types'
 import { WORKOUT_GAP, workoutStarts } from './stats'
-import { buildHistory, currentWorkout } from './workouts'
+import { buildHistory, currentWorkout, newRecords } from './workouts'
 
 const settings: Settings = { id: 'app', updatedAt: 0, unit: 'lb', repCeiling: 12, weightStep: { lb: 5, kg: 2.5 } }
 const exercise = (id: string, kind: ExerciseKind = 'weight'): Exercise => ({ ...SEED_EXERCISES[0], id, kind })
@@ -120,5 +120,47 @@ describe('buildHistory', () => {
       const history = historyAt(at(5, 7), [], [exercise('x', kind)], { ...settings, unit })
       expect(history.get('x')!.next).toEqual(expected)
     })
+  })
+})
+
+describe('newRecords', () => {
+  const live = { kind: 'weight' as const, unit: 'lb' as const, backdated: false }
+  const before = (kind: ExerciseKind, ...sets: SetEntry[]) => historyAt(at(6, 9), sets, [exercise('x', kind)]).get('x')!
+  const logged = (weight: number, reps: number, unit: Unit = 'lb') => ({ weight, reps, unit })
+
+  it('treats the first set ever as a baseline, not a PR', () => {
+    expect(newRecords(before('weight'), logged(135, 8), live)).toEqual([])
+  })
+
+  it('names a heavier load as a weight PR, and more reps at the same load or harder as a reps PR', () => {
+    const history = before('weight', set('x', at(3, 9), 135, 12))
+    expect(newRecords(history, logged(140, 8), live)).toEqual(['weight'])
+    expect(newRecords(history, logged(135, 13), live)).toEqual(['reps'])
+    expect(newRecords(history, logged(135, 12), live)).toEqual([])
+    // A heavier set's reps count too: 12 at 135 lb means 12 at 130 lb isn't more.
+    expect(newRecords(history, logged(130, 12), live)).toEqual([])
+    expect(newRecords(history, logged(130, 13), live)).toEqual(['reps'])
+  })
+
+  it('counts less assistance as heavier', () => {
+    const history = before('assisted', set('x', at(3, 9), 40, 10))
+    expect(newRecords(history, logged(35, 8), { ...live, kind: 'assisted' })).toEqual(['weight'])
+    expect(newRecords(history, logged(45, 10), { ...live, kind: 'assisted' })).toEqual([])
+  })
+
+  it('counts a longer hold, and never weight, for a timed exercise', () => {
+    const history = before('time', set('x', at(3, 9), 0, 60))
+    expect(newRecords(history, logged(10, 65), { ...live, kind: 'time' })).toEqual(['reps'])
+  })
+
+  it('compares in the display unit', () => {
+    const history = before('weight', set('x', at(3, 9), 100, 5, 'kg'))
+    expect(newRecords(history, logged(225, 5), live)).toEqual(['weight'])
+    expect(newRecords(history, logged(100, 5, 'kg'), live)).toEqual([])
+  })
+
+  it('never makes a set logged for an earlier day a PR', () => {
+    const history = before('weight', set('x', at(3, 9), 135, 8))
+    expect(newRecords(history, logged(200, 8), { ...live, backdated: true })).toEqual([])
   })
 })

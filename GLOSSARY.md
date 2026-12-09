@@ -44,3 +44,16 @@ For an exercise, the most recent workout before the current one that included it
 **Suggestion**:
 The "Start with" target for an exercise's first set in a workout, worked out from its last workout.
 _Avoid_: recommendation
+
+## Records
+
+**Best**:
+An exercise's single top set: the hardest load, with more reps breaking ties.
+_Avoid_: top set, max
+
+**Personal record**:
+Your best on one measure of an exercise: the heaviest load (least assistance for Assisted), or the most reps (longest hold for Timed).
+
+**PR**:
+A newly logged set that beats a personal record, or does more reps than ever at its load or a harder one. A set logged for an earlier day is never a PR.
+_Avoid_: record (on its own)
