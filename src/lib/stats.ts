@@ -243,7 +243,8 @@ export interface ProgressPoint {
   workout: number
   /** Heaviest weight that workout, or least assistance for assisted exercises. */
   topWeight: number
-  maxReps: number
+  /** Most reps (longest hold) that workout; for bodyweight, only sets with no added weight count. */
+  maxReps?: number
   /** Best estimated 1RM that workout; undefined when no set gives one. */
   e1rm?: number
   /** The set that estimate came from. */
@@ -259,7 +260,8 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
   // Assisted top weight is the least assistance, so a record there is a new low.
   const better = (m: Metric, v: number | undefined, prev: (number | undefined)[]) => {
     const earlier = prev.filter((x) => x !== undefined)
-    if (v === undefined) return false
+    // The first value on a line is a baseline, even if earlier workouts had none (all 16+ reps, or no added weight).
+    if (v === undefined || earlier.length === 0) return false
     return m === 'topWeight' && lessIsBetter ? v < Math.min(...earlier) : v > 0 && v > Math.max(...earlier)
   }
   const byWorkout = new Map<number, NormSet[]>()
@@ -271,11 +273,13 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
   return [...byWorkout.entries()]
     .map(([workout, list]): ProgressPoint => {
       const e1rm = bestE1rm(list)
+      // Added weight makes reps harder, so a weighted bodyweight day shouldn't drag the reps line down.
+      const repsSets = policy.weightField === 'optional' ? list.filter((s) => s.weight === 0) : list
       return {
         workout,
         date: Math.min(...list.map((s) => s.performedAt)),
         topWeight: lessIsBetter ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
-        maxReps: Math.max(...list.map((s) => s.reps)),
+        maxReps: repsSets.length ? Math.max(...repsSets.map((s) => s.reps)) : undefined,
         e1rm: e1rm?.value,
         e1rmSet: e1rm && { weight: e1rm.set.weight, reps: e1rm.set.reps },
         records: [],

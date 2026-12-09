@@ -4,9 +4,9 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Bodyweight reps line ignores sets with added weight; Added e1RM toggle appears only when weight was added
-- [ ] Assisted shows the Assistance line only
-- [ ] Timed unchanged
-- [ ] Tests per kind
+- [x] Bodyweight reps line ignores sets with added weight; Added e1RM toggle appears only when weight was added
+- [x] Assisted shows the Assistance line only
+- [x] Timed unchanged
+- [x] Tests per kind

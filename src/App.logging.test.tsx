@@ -32,6 +32,34 @@ describe('exercise detail', () => {
     expect((await within(flyout).findByText('Last')).parentElement!).toHaveTextContent('135 lb × 12, 12, 11')
   })
 
+  it('charts bodyweight reps, and offers added weight only once some was added', async () => {
+    await pastSet('seed:pull-up', 4, 0, 10)
+    await pastSet('seed:pull-up', 2, 0, 12)
+    await go('#/exercises/seed%3Apull-up')
+    const { unmount } = render(<App />)
+    let progress = await screen.findByRole('region', { name: 'Progress' })
+    expect(await within(progress).findByRole('img', { name: 'Most reps chart' })).toBeInTheDocument()
+    expect(within(progress).queryByRole('radiogroup', { name: 'Chart metric' })).not.toBeInTheDocument()
+    unmount()
+
+    await pastSet('seed:pull-up', 3, 25, 6)
+    await pastSet('seed:pull-up', 1, 25, 7)
+    render(<App />)
+    progress = await screen.findByRole('region', { name: 'Progress' })
+    fireEvent.click(await within(progress).findByRole('radio', { name: 'Added e1RM' }))
+    expect(await within(progress).findByRole('img', { name: 'Added e1RM chart' })).toBeInTheDocument()
+  })
+
+  it('charts an assisted exercise by assistance only', async () => {
+    await pastSet('seed:assisted-pull-up', 4, 40, 10)
+    await pastSet('seed:assisted-pull-up', 2, 35, 10)
+    await go('#/exercises/seed%3Aassisted-pull-up')
+    render(<App />)
+    const progress = await screen.findByRole('region', { name: 'Progress' })
+    expect(await within(progress).findByRole('img', { name: 'Assistance chart' })).toBeInTheDocument()
+    expect(within(progress).queryByRole('radiogroup', { name: 'Chart metric' })).not.toBeInTheDocument()
+  })
+
   it('needs two days of data before drawing a trend', async () => {
     await history()
     await go('#/exercises/seed%3Atricep-pushdown')

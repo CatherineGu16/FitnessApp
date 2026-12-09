@@ -7,12 +7,11 @@ import { metricLabel, progressSeries, type Metric, type NormSet, type ProgressPo
 // Recharts is the heaviest dependency and isn't needed to log a set.
 const ProgressChart = lazy(() => import('../../components/ProgressChart'))
 
-/** Chart metrics that mean something for this exercise, given its history. */
+/** Chart metrics for this exercise that its history has values for (Added e1RM only once weight was added). */
 function metricsFor(kind: ExerciseKind, points: ProgressPoint[]): Metric[] {
-  const { progressMetrics, weightField } = kindPolicy(kind)
-  // Bodyweight with no added weight ever: a weight line would sit flat at zero.
-  const neverAdded = weightField === 'optional' && points.every((p) => p.topWeight === 0)
-  return progressMetrics.filter((m) => !(neverAdded && m === 'topWeight'))
+  const { progressMetrics } = kindPolicy(kind)
+  const withValues = progressMetrics.filter((m) => points.some((p) => p[m] !== undefined))
+  return withValues.length ? withValues : progressMetrics.slice(0, 1)
 }
 
 /** Line chart of one point per day (top weight or reps), record days in gold. */
@@ -22,6 +21,7 @@ export function ProgressCard({ sets, kind, unit }: { sets: NormSet[]; kind: Exer
   const points = progressSeries(sets, kind)
   const metrics = metricsFor(kind, points)
   const shown: Metric = metrics.includes(metric) ? metric : metrics[0]
+  const charted = points.filter((p) => p[shown] !== undefined).length
 
   return (
     <section className="card mb-3 p-3" aria-label="Progress">
@@ -36,7 +36,7 @@ export function ProgressCard({ sets, kind, unit }: { sets: NormSet[]; kind: Exer
           />
         </div>
       )}
-      {points.length < 2 ? (
+      {charted < 2 ? (
         <p className="py-6 text-center text-sm text-muted">Log this on two different days to see a trend.</p>
       ) : (
         <Suspense fallback={<div className="h-[220px]" />}>

@@ -156,7 +156,8 @@ describe('stats', () => {
   it('flags record days the right way round for assisted and timed exercises', () => {
     const assisted = progressSeries([s(8, 50, 1, 1), s(8, 40, 2, 2), s(10, 45, 3, 3)], 'assisted')
     expect(assisted.map((p) => p.topWeight)).toEqual([50, 40, 45])
-    expect(assisted.map((p) => p.records)).toEqual([[], ['topWeight'], ['maxReps']])
+    // Assisted is charted by assistance only, so more reps at more assistance isn't a record day.
+    expect(assisted.map((p) => p.records)).toEqual([[], ['topWeight'], []])
     const holds = progressSeries([s(30, 0, 1, 1), s(45, 0, 2, 2)], 'time')
     expect(holds.map((p) => p.records)).toEqual([[], ['maxReps']])
   })
@@ -168,10 +169,20 @@ describe('stats', () => {
     expect(pts[2]).toMatchObject({ e1rm: 189, e1rmSet: { weight: 135, reps: 12 } })
   })
 
+  it('charts bodyweight reps from sets with no added weight, and added weight as its own e1RM', () => {
+    // BW × 12, then a weighted day (BW+25 × 6), then BW × 13.
+    const pts = progressSeries([s(12, 0, 1, 1), s(6, 25, 2, 2), s(13, 0, 3, 3)], 'bodyweight')
+    expect(pts.map((p) => p.maxReps)).toEqual([12, undefined, 13])
+    expect(pts.map((p) => p.e1rm)).toEqual([undefined, 30, undefined])
+    expect(pts.map((p) => p.records)).toEqual([[], [], ['maxReps']])
+  })
+
   it('leaves a workout with no set of 15 reps or fewer out of the e1RM line', () => {
     const pts = progressSeries([s(10, 135, 1, 1), s(20, 95, 2, 2), s(8, 145, 3, 3)])
     expect(pts.map((p) => p.e1rm === undefined)).toEqual([false, true, false])
     expect(pts[2].records).toEqual(['e1rm'])
+    // The first workout with an estimate is a baseline, even after one with none.
+    expect(progressSeries([s(20, 95, 1, 1), s(8, 135, 2, 2)]).map((p) => p.records)).toEqual([[], []])
   })
 })
 
