@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Outlet, useNavigate, useParams } from 'react-router'
 import { EditExerciseSheet } from '../components/EditExerciseSheet'
 import { ExercisePicker } from '../components/ExercisePicker'
@@ -231,7 +231,10 @@ export function HomeScreen() {
         ) : (
           id && (
             <Drawer label={label} onClose={close}>
-              <Outlet />
+              {/* A fresh panel per exercise (as on desktop), so nothing open carries over to the next one. */}
+              <Fragment key={id}>
+                <Outlet />
+              </Fragment>
             </Drawer>
           )
         )}

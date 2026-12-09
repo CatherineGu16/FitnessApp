@@ -336,6 +336,20 @@ describe('PRs', () => {
   })
 })
 
+describe('switching exercises', () => {
+  it('closes a set being edited, so it never shows under another exercise', async () => {
+    await pastSet('seed:bench-press', 3, 140, 8)
+    await go('#/exercises/seed%3Abench-press')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit 140 lb × 8 on/ }))
+    expect(await screen.findByRole('dialog', { name: 'Edit set' })).toBeInTheDocument()
+
+    await go('#/exercises/seed%3Aassisted-pull-up')
+    expect(await screen.findByRole('dialog', { name: 'Assisted Pull-Up' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Edit set' })).not.toBeInTheDocument()
+  })
+})
+
 describe('undo', () => {
   it('confirms each logged set with an Undo that removes it', async () => {
     await go('#/exercises/seed%3Abench-press')
