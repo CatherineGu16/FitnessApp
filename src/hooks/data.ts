@@ -1,30 +1,26 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { db, DEFAULT_SETTINGS } from '../db/db'
-import { pendingChangeCount } from '../db/repo'
+import { DEFAULT_SETTINGS } from '../db/db'
+import { allSets, getExercise, getSettings, listExercises, pendingChangeCount } from '../db/repo'
 import type { Exercise, SetEntry, Settings } from '../db/types'
 import { dayKey, WORKOUT_GAP, workoutStarts } from '../lib/stats'
 import { buildHistory, currentWorkout, type ExerciseHistory, type Workouts } from '../lib/workouts'
 
 export function useSettings(): Settings {
-  return useLiveQuery(() => db.settings.get('app'), []) ?? DEFAULT_SETTINGS
+  return useLiveQuery(getSettings, []) ?? DEFAULT_SETTINGS
 }
 
 export function useExercises(): Exercise[] | undefined {
-  return useLiveQuery(() => db.exercises.filter((e) => !e.deleted).toArray(), [])
+  return useLiveQuery(listExercises, [])
 }
 
 export function useExercise(id: string | undefined): Exercise | null | undefined {
-  return useLiveQuery(async () => {
-    if (!id) return null
-    const e = await db.exercises.get(id)
-    return e && !e.deleted ? e : null
-  }, [id])
+  return useLiveQuery(async () => (id ? getExercise(id) : null), [id])
 }
 
-/** All live sets, oldest first. Fine for years of data (a few thousand rows). */
+/** All live sets, oldest first. */
 export function useAllSets(): SetEntry[] | undefined {
-  return useLiveQuery(async () => (await db.sets.orderBy('performedAt').toArray()).filter((s) => !s.deleted), [])
+  return useLiveQuery(allSets, [])
 }
 
 export function usePendingCount(): number {

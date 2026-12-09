@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { db } from '../db/db'
-import { mergeExercise } from '../db/repo'
+import { mergeExercise, setsForExercise } from '../db/repo'
 import { SUB_GROUP_LABELS } from '../db/taxonomy'
 import type { Exercise } from '../db/types'
 import { useExercises } from '../hooks/data'
@@ -18,7 +17,7 @@ import { PinnedFooter } from './ui'
  */
 export function MergeExercise({ exercise, onCancel, onMerged }: { exercise: Exercise; onCancel: () => void; onMerged: (into: Exercise, moved: number) => void }) {
   const exercises = useExercises()
-  const setCount = useLiveQuery(async () => (await db.sets.where('exerciseId').equals(exercise.id).toArray()).filter((s) => !s.deleted).length, [exercise.id])
+  const setCount = useLiveQuery(async () => (await setsForExercise(exercise.id)).length, [exercise.id])
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Exercise | null>(null)
   const [busy, setBusy] = useState(false)

@@ -1,5 +1,5 @@
-import { db } from '../db/db'
 import { acceptIncoming } from '../db/incoming'
+import { allRecords } from '../db/repo'
 import type { SyncedTable } from '../db/types'
 
 const TABLES: SyncedTable[] = ['exercises', 'sets', 'settings']
@@ -7,7 +7,7 @@ const TABLES: SyncedTable[] = ['exercises', 'sets', 'settings']
 /** Everything except device-only data (sync config, token, outbox). */
 export async function exportBackup(): Promise<string> {
   const data: Record<string, unknown> = { app: 'rep-tracker', version: 1, exportedAt: new Date().toISOString() }
-  for (const t of TABLES) data[t] = await db.table(t).toArray()
+  for (const t of TABLES) data[t] = await allRecords(t)
   return JSON.stringify(data)
 }
 

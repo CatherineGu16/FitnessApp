@@ -56,6 +56,12 @@ export function listExercises(): Promise<Exercise[]> {
   return db.exercises.filter((e) => !e.deleted).toArray()
 }
 
+/** The exercise, or null if it doesn't exist or was deleted. */
+export async function getExercise(id: string): Promise<Exercise | null> {
+  const ex = await db.exercises.get(id)
+  return alive(ex) ? ex : null
+}
+
 export interface NewExercise {
   name: string
   subGroup: SubGroup
@@ -295,6 +301,11 @@ export function restoreSet(id: string): Promise<SetEntry> {
   })
 }
 
+/** All live sets, oldest first. Fine for years of data (a few thousand rows). */
+export async function allSets(): Promise<SetEntry[]> {
+  return (await db.sets.orderBy('performedAt').toArray()).filter(alive)
+}
+
 /** All sets for an exercise, oldest first. */
 export async function setsForExercise(exerciseId: string): Promise<SetEntry[]> {
   const sets = await db.sets
@@ -302,6 +313,11 @@ export async function setsForExercise(exerciseId: string): Promise<SetEntry[]> {
     .between([exerciseId, -Infinity], [exerciseId, Infinity])
     .toArray()
   return sets.filter(alive)
+}
+
+/** Every record in a synced table, deleted ones included, for a backup. */
+export function allRecords(table: SyncedTable): Promise<unknown[]> {
+  return db.table(table).toArray()
 }
 
 // ---------- Sync status ----------
