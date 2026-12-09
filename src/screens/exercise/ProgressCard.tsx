@@ -7,12 +7,12 @@ import { metricLabel, progressSeries, type Metric, type NormSet, type ProgressPo
 // Recharts is the heaviest dependency and isn't needed to log a set.
 const ProgressChart = lazy(() => import('../../components/ProgressChart'))
 
-/** Chart metrics that mean something for this exercise. */
+/** Chart metrics that mean something for this exercise, given its history. */
 function metricsFor(kind: ExerciseKind, points: ProgressPoint[]): Metric[] {
-  const { weightField } = kindPolicy(kind)
-  if (weightField === 'none') return ['maxReps']
-  if (weightField === 'optional' && points.every((p) => p.topWeight === 0)) return ['maxReps']
-  return ['topWeight', 'maxReps']
+  const { progressMetrics, weightField } = kindPolicy(kind)
+  // Bodyweight with no added weight ever: a weight line would sit flat at zero.
+  const neverAdded = weightField === 'optional' && points.every((p) => p.topWeight === 0)
+  return progressMetrics.filter((m) => !(neverAdded && m === 'topWeight'))
 }
 
 /** Line chart of one point per day (top weight or reps), record days in gold. */

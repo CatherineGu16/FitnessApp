@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Weighted chart is a single e1RM line; workouts with no set of 15 reps or fewer get no point
-- [ ] Gold dots mark new e1RM highs; the tooltip names the set
-- [ ] Records card shows Best e1RM with its set
-- [ ] Unit tests for the estimate (including the 15-rep cut-off and units)
+- [x] Weighted chart is a single e1RM line; workouts with no set of 15 reps or fewer get no point
+- [x] Gold dots mark new e1RM highs; the tooltip names the set
+- [x] Records card shows Best e1RM with its set
+- [x] Unit tests for the estimate (including the 15-rep cut-off and units)

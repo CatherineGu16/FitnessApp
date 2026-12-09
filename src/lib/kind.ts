@@ -14,10 +14,12 @@ export interface KindPolicy {
   badge: string
   /** What a logged weight will mean, for the merge warning. */
   weightMeaning: string
-  /** Personal records card; `weight` is null when the kind has no weight record. */
-  recordLabels: { weight: string | null; reps: string }
+  /** Personal records card; null where the kind has no such record. */
+  recordLabels: { weight: string | null; reps: string; e1rm: string | null }
   /** The "New PR" toast. A reps PR beats your reps at that load or harder, not your most reps ever. */
   prLabels: Record<PRKind, string>
+  /** What the progress chart can show, in toggle order. */
+  progressMetrics: Metric[]
   /** Progress chart. */
   metricLabels: Record<Metric, string>
   /** Label on the weight input. */
@@ -44,9 +46,10 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     hint: 'Weight × reps',
     badge: '',
     weightMeaning: 'the weight lifted',
-    recordLabels: { weight: 'Heaviest', reps: 'Most reps' },
+    recordLabels: { weight: 'Heaviest', reps: 'Most reps', e1rm: 'Best e1RM' },
     prLabels: { weight: 'Heaviest weight', reps: 'Most reps at this weight' },
-    metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps' },
+    progressMetrics: ['e1rm'],
+    metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps', e1rm: 'Estimated 1RM' },
     weightFieldLabel: sameUnit,
     weightText: (amount, unit) => `${amount} ${unit}`,
     entry: 'reps',
@@ -60,9 +63,10 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     hint: 'Reps; weight optional',
     badge: 'Bodyweight',
     weightMeaning: 'weight added to your bodyweight',
-    recordLabels: { weight: 'Most added', reps: 'Most reps' },
+    recordLabels: { weight: 'Most added', reps: 'Most reps', e1rm: null },
     prLabels: { weight: 'Heaviest weight', reps: 'Most reps at this weight' },
-    metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps' },
+    progressMetrics: ['topWeight', 'maxReps'],
+    metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps', e1rm: 'Added e1RM' },
     weightFieldLabel: (unit) => `Added ${unit}`,
     weightText: (amount) => `BW+${amount}`,
     entry: 'reps',
@@ -76,9 +80,10 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     hint: 'Assistance × reps',
     badge: 'Assisted',
     weightMeaning: 'assistance (less is better)',
-    recordLabels: { weight: 'Least assist', reps: 'Most reps' },
+    recordLabels: { weight: 'Least assist', reps: 'Most reps', e1rm: null },
     prLabels: { weight: 'Least assistance', reps: 'Most reps at this assistance' },
-    metricLabels: { topWeight: 'Assistance', maxReps: 'Most reps' },
+    progressMetrics: ['topWeight', 'maxReps'],
+    metricLabels: { topWeight: 'Assistance', maxReps: 'Most reps', e1rm: 'Estimated 1RM' },
     weightFieldLabel: (unit) => `Assist ${unit}`,
     weightText: (amount, unit) => `${amount} ${unit} assist`,
     entry: 'reps',
@@ -92,9 +97,10 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     hint: 'Time held (min:sec)',
     badge: 'Timed',
     weightMeaning: 'seconds',
-    recordLabels: { weight: null, reps: 'Longest hold' },
+    recordLabels: { weight: null, reps: 'Longest hold', e1rm: null },
     prLabels: { weight: 'Heaviest weight', reps: 'Longest hold' },
-    metricLabels: { topWeight: 'Top weight', maxReps: 'Longest hold' },
+    progressMetrics: ['maxReps'],
+    metricLabels: { topWeight: 'Top weight', maxReps: 'Longest hold', e1rm: 'Estimated 1RM' },
     weightFieldLabel: sameUnit,
     weightText: (amount, unit) => `${amount} ${unit}`,
     entry: 'duration',

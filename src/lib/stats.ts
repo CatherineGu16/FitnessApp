@@ -109,11 +109,32 @@ export function lastWorkoutSets<T extends { performedAt: number; workout: number
   return sets.filter((s) => s.workout === latest).sort((a, b) => a.performedAt - b.performedAt)
 }
 
+/** Sets of more reps than this give no estimated 1RM: past it the estimate isn't meaningful. */
+export const E1RM_MAX_REPS = 15
+
+/** Estimated 1RM by Epley's formula; a single rep is its own weight. Undefined past E1RM_MAX_REPS. */
+export function estimated1rm(weight: number, reps: number): number | undefined {
+  if (reps < 1 || reps > E1RM_MAX_REPS) return undefined
+  return reps === 1 ? weight : weight * (1 + reps / 30)
+}
+
+/** The set with the highest estimated 1RM, and that estimate; undefined if no set gives one. */
+export function bestE1rm<T extends { weight: number; reps: number }>(sets: T[]): { set: T; value: number } | undefined {
+  let best: { set: T; value: number } | undefined
+  for (const set of sets) {
+    const value = estimated1rm(set.weight, set.reps)
+    if (value !== undefined && value > 0 && (!best || value > best.value)) best = { set, value }
+  }
+  return best
+}
+
 export interface Records {
   /** Most reps, or longest hold for timed exercises. */
   maxReps?: NormSet
   /** Heaviest weight (ties: more reps), or least assistance for assisted exercises. */
   heaviest?: NormSet
+  /** Highest estimated 1RM, and the set it came from. */
+  e1rm?: { set: NormSet; value: number }
 }
 
 export function records(sets: NormSet[], kind: ExerciseKind = 'weight'): Records {
@@ -124,6 +145,7 @@ export function records(sets: NormSet[], kind: ExerciseKind = 'weight'): Records
   // Only a real load counts: free bodyweight and timed holds have no "heaviest".
   const loaded = sets.filter((s) => weightCounts(s.weight, kind))
   r.heaviest = topSet(loaded, kind)
+  r.e1rm = bestE1rm(loaded)
   return r
 }
 
@@ -222,19 +244,24 @@ export interface ProgressPoint {
   /** Heaviest weight that workout, or least assistance for assisted exercises. */
   topWeight: number
   maxReps: number
+  /** Best estimated 1RM that workout; undefined when no set gives one. */
+  e1rm?: number
+  /** The set that estimate came from. */
+  e1rmSet?: { weight: number; reps: number }
   /** Metrics on which this workout beat every earlier one. The first day is a baseline, not a record. */
   records: Metric[]
 }
-
-const METRICS = ['topWeight', 'maxReps'] as const
 
 /** One point per workout, oldest first. */
 export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): ProgressPoint[] {
   const policy = kindPolicy(kind)
   const lessIsBetter = policy.loadDirection < 0
   // Assisted top weight is the least assistance, so a record there is a new low.
-  const better = (m: Metric, v: number, prev: number[]) =>
-    m === 'topWeight' && lessIsBetter ? v < Math.min(...prev) : v > 0 && v > Math.max(...prev)
+  const better = (m: Metric, v: number | undefined, prev: (number | undefined)[]) => {
+    const earlier = prev.filter((x) => x !== undefined)
+    if (v === undefined) return false
+    return m === 'topWeight' && lessIsBetter ? v < Math.min(...earlier) : v > 0 && v > Math.max(...earlier)
+  }
   const byWorkout = new Map<number, NormSet[]>()
   for (const s of sets) {
     const list = byWorkout.get(s.workout)
@@ -242,22 +269,27 @@ export function progressSeries(sets: NormSet[], kind: ExerciseKind = 'weight'): 
     else byWorkout.set(s.workout, [s])
   }
   return [...byWorkout.entries()]
-    .map(([workout, list]) => ({
-      workout,
-      date: Math.min(...list.map((s) => s.performedAt)),
-      topWeight: lessIsBetter ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
-      maxReps: Math.max(...list.map((s) => s.reps)),
-      records: [] as Metric[],
-    }))
+    .map(([workout, list]): ProgressPoint => {
+      const e1rm = bestE1rm(list)
+      return {
+        workout,
+        date: Math.min(...list.map((s) => s.performedAt)),
+        topWeight: lessIsBetter ? Math.min(...list.map((s) => s.weight)) : Math.max(...list.map((s) => s.weight)),
+        maxReps: Math.max(...list.map((s) => s.reps)),
+        e1rm: e1rm?.value,
+        e1rmSet: e1rm && { weight: e1rm.set.weight, reps: e1rm.set.reps },
+        records: [],
+      }
+    })
     .sort((a, b) => a.date - b.date)
     .map((p, i, all) => {
       if (i === 0) return p
       const prev = all.slice(0, i)
-      return { ...p, records: METRICS.filter((m) => policy.weightField !== 'none' || m === 'maxReps').filter((m) => better(m, p[m], prev.map((q) => q[m]))) }
+      return { ...p, records: policy.progressMetrics.filter((m) => better(m, p[m], prev.map((q) => q[m]))) }
     })
 }
 
-export type Metric = 'topWeight' | 'maxReps'
+export type Metric = 'topWeight' | 'maxReps' | 'e1rm'
 
 /** Chart label for a metric, in the exercise's own terms. */
 export function metricLabel(metric: Metric, kind: ExerciseKind = 'weight'): string {

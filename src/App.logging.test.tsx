@@ -9,14 +9,17 @@ import { go, history, LOG, pastSet, resetApp, todayIn } from './test/app'
 beforeEach(resetApp)
 
 describe('exercise detail', () => {
-  it('charts progress per day and switches metric', async () => {
+  it('charts a weighted exercise as one estimated 1RM line, and shows the best one as a record', async () => {
     await history()
     render(<App />)
     fireEvent.click(await screen.findByRole('link', { name: /^Barbell Curl/ }))
     const progress = await screen.findByRole('region', { name: 'Progress' })
-    expect(await within(progress).findByRole('img', { name: 'Top weight chart' })).toBeInTheDocument()
-    fireEvent.click(within(progress).getByRole('radio', { name: 'Reps' }))
-    expect(await within(progress).findByRole('img', { name: 'Most reps chart' })).toBeInTheDocument()
+    expect(await within(progress).findByRole('img', { name: 'Estimated 1RM chart' })).toBeInTheDocument()
+    expect(within(progress).queryByRole('radiogroup', { name: 'Chart metric' })).not.toBeInTheDocument()
+    // 50 × 10 → 66.7, shown to the nearest pound with the set it came from.
+    const best = screen.getByText('Best e1RM').parentElement!
+    expect(best).toHaveTextContent('67 lb')
+    expect(best).toHaveTextContent('50 lb × 10')
   })
 
   it('shows every set of the last workout, to decide what to lift', async () => {

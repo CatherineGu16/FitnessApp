@@ -18,6 +18,11 @@ export function weightLabel(weight: number, unit: Unit, kind: ExerciseKind = 'we
   return policy.weightText(num(weight), unit)
 }
 
+/** An estimated 1RM, to the nearest whole unit: it's an estimate, so decimals would claim too much. */
+export function formatE1rm(value: number, unit: Unit): string {
+  return `${Math.round(value)} ${unit}`
+}
+
 /** Hold time, always min:sec: "0:45", "1:05", "12:00". */
 export function formatSeconds(sec: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`

@@ -1,6 +1,6 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { ExerciseKind } from '../db/types'
-import { formatSeconds } from '../lib/format'
+import type { ExerciseKind, Unit } from '../db/types'
+import { formatE1rm, formatSeconds, formatSet } from '../lib/format'
 import { kindPolicy } from '../lib/kind'
 import { metricLabel, type Metric, type ProgressPoint } from '../lib/stats'
 
@@ -16,14 +16,19 @@ export default function ProgressChart({
 }: {
   points: ProgressPoint[]
   metric: Metric
-  unit: string
+  unit: Unit
   kind?: ExerciseKind
   height?: number
 }) {
   const label = metricLabel(metric, kind)
   const policy = kindPolicy(kind)
   const hold = policy.entry === 'duration' && metric === 'maxReps'
-  const fmt = (v: number) => (hold ? formatSeconds(v) : metric === 'maxReps' ? `${v} reps` : `${v} ${unit}`)
+  const fmt = (v: number, point?: ProgressPoint) => {
+    if (hold) return formatSeconds(v)
+    if (metric === 'maxReps') return `${v} reps`
+    if (metric === 'e1rm') return point?.e1rmSet ? `${formatE1rm(v, unit)} · from ${formatSet(point.e1rmSet, unit, kind)}` : formatE1rm(v, unit)
+    return `${v} ${unit}`
+  }
   // Less assistance is progress, so flip the axis to keep "up" meaning "better".
   const reversed = policy.loadDirection < 0 && metric === 'topWeight'
   return (
@@ -54,7 +59,7 @@ export default function ProgressChart({
           <Tooltip
             contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 12, color: 'var(--fg)' }}
             labelFormatter={(t) => fmtDate(Number(t))}
-            formatter={(v) => [fmt(Number(v)), label]}
+            formatter={(v, _name, item) => [fmt(Number(v), item.payload), label]}
           />
           <Line
             type="monotone"
@@ -62,7 +67,9 @@ export default function ProgressChart({
             stroke="var(--accent)"
             strokeWidth={2.5}
             // Days that set a record on this metric get a larger gold dot.
-            dot={(p: { cx?: number; cy?: number; index: number; payload: ProgressPoint }) => {
+            // A workout with no value for this metric (no set of 15 reps or fewer, for e1RM) is a gap, with no dot.
+            dot={(p: { cx?: number; cy?: number | null; index: number; payload: ProgressPoint }) => {
+              if (p.cy == null) return <g key={p.index} />
               const rec = p.payload.records.includes(metric)
               return <circle key={p.index} cx={p.cx} cy={p.cy} r={rec ? 5 : points.length > 40 ? 0 : 3} fill={rec ? 'var(--gold)' : 'var(--accent)'} />
             }}

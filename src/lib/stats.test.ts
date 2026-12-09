@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SEED_EXERCISES } from '../db/seed'
 import { buildIndex, findExercises, searchExercises } from './search'
-import { detectPRs, displaySet, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
+import { bestE1rm, detectPRs, displaySet, estimated1rm, lastWorkoutSets, norm, progressSeries, records, suggestStart, topSet, workoutOf, workoutStarts } from './stats'
 
 const s = (reps: number, weight: number, performedAt: number, workout = 0) => ({ reps, weight, performedAt, workout })
 /** Local time on a day in November 2026. */
@@ -161,9 +161,37 @@ describe('stats', () => {
     expect(holds.map((p) => p.records)).toEqual([[], ['maxReps']])
   })
 
-  it('flags days that set a new record per metric, the first day is a baseline', () => {
+  it('flags new estimated 1RM highs for weighted exercises, the first day is a baseline', () => {
+    // e1RM: 180, 183.7, 189, 182. A lighter, longer day (135 × 12) beats a heavier one.
     const pts = progressSeries([s(10, 135, 1, 1), s(8, 145, 2, 2), s(12, 135, 3, 3), s(9, 140, 4, 4)])
-    expect(pts.map((p) => p.records)).toEqual([[], ['topWeight'], ['maxReps'], []])
+    expect(pts.map((p) => p.records)).toEqual([[], ['e1rm'], ['e1rm'], []])
+    expect(pts[2]).toMatchObject({ e1rm: 189, e1rmSet: { weight: 135, reps: 12 } })
+  })
+
+  it('leaves a workout with no set of 15 reps or fewer out of the e1RM line', () => {
+    const pts = progressSeries([s(10, 135, 1, 1), s(20, 95, 2, 2), s(8, 145, 3, 3)])
+    expect(pts.map((p) => p.e1rm === undefined)).toEqual([false, true, false])
+    expect(pts[2].records).toEqual(['e1rm'])
+  })
+})
+
+describe('estimated 1RM', () => {
+  it('uses Epley, with a single rep as its own weight', () => {
+    expect(estimated1rm(135, 1)).toBe(135)
+    expect(estimated1rm(135, 8)).toBeCloseTo(171)
+    expect(estimated1rm(100, 15)).toBe(150)
+  })
+
+  it('gives no estimate past 15 reps', () => {
+    expect(estimated1rm(95, 16)).toBeUndefined()
+    expect(bestE1rm([{ weight: 95, reps: 20 }])).toBeUndefined()
+  })
+
+  it('picks the set with the highest estimate, which may not be the heaviest', () => {
+    const sets = [s(3, 155, 1), s(10, 140, 2)]
+    expect(bestE1rm(sets)).toMatchObject({ set: sets[1] })
+    expect(records(sets).e1rm?.value).toBeCloseTo(186.67, 1)
+    expect(records(sets).heaviest).toBe(sets[0])
   })
 })
 
