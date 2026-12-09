@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ExerciseKind } from '../db/types'
 import { formatSet, startHint } from './format'
 import { EXERCISE_KINDS, kindPolicy, mergeCheck, weightCounts } from './kind'
-import { load } from './stats'
+import { load, type SuggestionReason } from './stats'
 
 const ex = (kind: ExerciseKind) => ({ name: kindPolicy(kind).name, kind })
 
@@ -68,24 +68,31 @@ describe('kind policy', () => {
 })
 
 describe('startHint', () => {
-  const up = { weight: 50, reps: 8, change: 'up' as const }
-  const down = { weight: 40, reps: 8, change: 'down' as const }
-  const same = (weight: number) => ({ weight, reps: 9, change: 'same' as const })
+  const opts = { unit: 'lb' as const, step: 5, repCeiling: 12 }
+  const s = (why: SuggestionReason) => ({ weight: 135, reps: 8, why })
 
   it.each<[ExerciseKind, Parameters<typeof startHint>[0], string]>([
-    ['weight', undefined, 'First time'],
-    ['weight', up, '+5 lb'],
-    ['weight', down, '−5 lb'],
-    ['weight', same(135), 'Same weight'],
-    ['bodyweight', up, '+5 lb'],
-    ['bodyweight', same(0), 'Beat your last'],
-    ['assisted', up, '−5 lb assist'],
-    ['assisted', down, '+5 lb assist'],
-    ['assisted', same(0), 'Beat your last'],
-    ['assisted', same(40), 'Same weight'],
-    ['time', same(0), '+0:05'],
+    ['weight', undefined, 'First time: pick a weight you can do 8 times'],
+    ['assisted', undefined, 'First time: pick an assistance you can do 8 reps with'],
+    ['bodyweight', undefined, 'First time'],
+    ['time', undefined, 'First time'],
+    ['weight', s('toppedOut'), 'Hit 12 on every set → +5 lb'],
+    ['bodyweight', s('toppedOut'), 'Hit 12 on every set → +5 lb'],
+    ['assisted', s('toppedOut'), 'Hit 12 on every set → 5 lb less assist'],
+    ['weight', s('missed'), 'Missed 8 on every set → −5 lb'],
+    ['assisted', s('missed'), 'Missed 8 on every set → 5 lb more assist'],
+    ['weight', s('inRange'), 'Beat your weakest set by one rep'],
+    ['bodyweight', s('moreReps'), 'Beat your weakest set by one rep'],
+    ['weight', s('someShort'), 'Get every set to 8 first'],
+    ['weight', s('atLightest'), 'Lightest it goes: aim for 8'],
+    ['time', s('longerHold'), '5 seconds past your longest hold'],
   ])('%s: %j reads %s', (kind, start, expected) => {
-    expect(startHint(start, kind, 5, 'lb')).toBe(expected)
+    expect(startHint(start, kind, opts)).toBe(expected)
+  })
+
+  it('uses your rep range and weight step', () => {
+    expect(startHint(s('toppedOut'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Hit 15 on every set → +2.5 kg')
+    expect(startHint(s('someShort'), 'weight', { unit: 'kg', step: 2.5, repCeiling: 15 })).toBe('Get every set to 11 first')
   })
 })
 

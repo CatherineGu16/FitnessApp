@@ -1,6 +1,6 @@
 import type { ExerciseKind, Unit } from '../db/types'
-import { kindPolicy } from './kind'
-import { HOLD_STEP, type Suggestion } from './stats'
+import { kindPolicy, type KindPolicy } from './kind'
+import { HOLD_STEP, repRange, type Suggestion } from './stats'
 
 /** Up to two decimals, no trailing zeros: 135, 62.5, 21.25. */
 const num = (w: number) => String(Math.round(w * 100) / 100)
@@ -23,17 +23,40 @@ export function formatSeconds(sec: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 }
 
-/** The small line under "Start with": how today's suggestion differs from last time. */
-export function startHint(start: Suggestion | undefined, kind: ExerciseKind, step: number, unit: Unit): string {
-  if (!start) return 'First time'
+/**
+ * The reason line under "Start with": the fact from your last workout behind the suggestion, in your
+ * own numbers ("Hit 12 on every set → +5 lb").
+ */
+export function startHint(start: Suggestion | undefined, kind: ExerciseKind, opts: { unit: Unit; step: number; repCeiling: number }): string {
   const policy = kindPolicy(kind)
-  if (start.change !== 'same') {
-    // Assisted: a harder load is less assistance, so "up" shows as a minus.
-    const sign = (start.change === 'up') !== (policy.loadDirection < 0) ? '+' : '−'
-    return `${sign}${step} ${policy.weightUnitText(unit)}`
+  const { low, high } = repRange(opts.repCeiling)
+  if (!start) return firstTimeHint(policy, low)
+  switch (start.why) {
+    case 'toppedOut':
+      return `Hit ${high} on every set → ${stepText('harder', policy, opts)}`
+    case 'missed':
+      return `Missed ${low} on every set → ${stepText('easier', policy, opts)}`
+    case 'inRange':
+    case 'moreReps':
+      return 'Beat your weakest set by one rep'
+    case 'someShort':
+      return `Get every set to ${low} first`
+    case 'atLightest':
+      return `Lightest it goes: aim for ${low}`
+    case 'longerHold':
+      return `${HOLD_STEP} seconds past your longest hold`
   }
-  if (policy.entry === 'duration') return `+${formatSeconds(HOLD_STEP)}`
-  return start.weight === 0 && policy.onBodyweight ? 'Beat your last' : 'Same weight'
+}
+
+function firstTimeHint(policy: KindPolicy, low: number): string {
+  if (policy.weightField !== 'required') return 'First time'
+  return policy.loadDirection < 0 ? `First time: pick an assistance you can do ${low} reps with` : `First time: pick a weight you can do ${low} times`
+}
+
+/** One weight step, in the direction that's harder or easier for this kind ("+5 lb", "5 lb less assist"). */
+function stepText(way: 'harder' | 'easier', policy: KindPolicy, { step, unit }: { step: number; unit: Unit }): string {
+  if (policy.loadDirection < 0) return `${step} ${unit} ${way === 'harder' ? 'less' : 'more'} assist`
+  return `${way === 'harder' ? '+' : '−'}${step} ${unit}`
 }
 
 export function formatDate(t: number): string {

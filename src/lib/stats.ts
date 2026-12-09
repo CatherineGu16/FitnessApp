@@ -127,11 +127,27 @@ export function records(sets: NormSet[], kind: ExerciseKind = 'weight'): Records
   return r
 }
 
+/** Why a suggestion is what it is, from the last workout's working sets. */
+export type SuggestionReason =
+  /** Every set reached the top of the rep range: one step harder. */
+  | 'toppedOut'
+  /** Every set reached the bottom: same load, one more rep than the weakest. */
+  | 'inRange'
+  /** The best set reached the bottom, others fell short: same load, every set to the bottom. */
+  | 'someShort'
+  /** Even the best set fell short: one step easier. */
+  | 'missed'
+  /** Fell short, but the load can't go any easier: repeat it. */
+  | 'atLightest'
+  /** Free bodyweight, no load to change: one more rep than the weakest. */
+  | 'moreReps'
+  /** Timed: a little longer than the longest hold. */
+  | 'longerHold'
+
 export interface Suggestion {
   weight: number
   reps: number
-  /** Versus last workout: a harder load (more weight / less assistance), the same load, or an easier one. */
-  change: 'up' | 'same' | 'down'
+  why: SuggestionReason
 }
 
 /** Seconds added to a timed hold each workout. */
@@ -159,24 +175,24 @@ export function suggestStart(
   const top = topSet(lastWorkout, opts.kind)
   if (!top) return undefined
   const policy = kindPolicy(opts.kind)
-  if (policy.entry === 'duration') return { weight: 0, reps: top.reps + HOLD_STEP, change: 'same' }
+  if (policy.entry === 'duration') return { weight: 0, reps: top.reps + HOLD_STEP, why: 'longerHold' }
 
   const working = lastWorkout.filter((s) => s.weight === top.weight).map((s) => s.reps)
   const weakest = Math.min(...working)
   const best = Math.max(...working)
   const { low, high } = repRange(opts.repCeiling)
 
-  if (policy.onBodyweight && top.weight === 0) return { weight: 0, reps: weakest + 1, change: 'same' }
+  if (policy.onBodyweight && top.weight === 0) return { weight: 0, reps: weakest + 1, why: 'moreReps' }
 
   // Assisted: a harder load is *less* assistance.
   const harder = policy.loadDirection * opts.step
-  if (weakest >= high) return { weight: Math.max(0, top.weight + harder), reps: low, change: 'up' }
-  if (weakest >= low) return { weight: top.weight, reps: weakest + 1, change: 'same' }
-  if (best >= low) return { weight: top.weight, reps: low, change: 'same' }
+  if (weakest >= high) return { weight: Math.max(0, top.weight + harder), reps: low, why: 'toppedOut' }
+  if (weakest >= low) return { weight: top.weight, reps: weakest + 1, why: 'inRange' }
+  if (best >= low) return { weight: top.weight, reps: low, why: 'someShort' }
   const easier = top.weight - harder
   // Can't go below an empty load; repeat it and aim for the bottom of the range instead.
-  if (easier < 0 || (!policy.onBodyweight && easier === 0)) return { weight: top.weight, reps: low, change: 'same' }
-  return { weight: easier, reps: low, change: 'down' }
+  if (easier < 0 || (!policy.onBodyweight && easier === 0)) return { weight: top.weight, reps: low, why: 'atLightest' }
+  return { weight: easier, reps: low, why: 'missed' }
 }
 
 export type PRKind = 'weight' | 'reps'

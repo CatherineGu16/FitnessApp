@@ -4,8 +4,8 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Every suggestion case shows its reason line, worded per kind
-- [ ] Reasons use the rep range and weight step from Settings
-- [ ] Tests cover each case
+- [x] Every suggestion case shows its reason line, worded per kind
+- [x] Reasons use the rep range and weight step from Settings
+- [x] Tests cover each case

@@ -3,7 +3,7 @@ import { formatDate, formatSet, formatSetList, startHint } from '../../lib/forma
 import type { ExerciseHistory } from '../../lib/workouts'
 
 /** The at-a-glance card for deciding what to lift: every set of the last workout, and what to do today. Bests live on the records card. */
-export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseHistory; kind: ExerciseKind; unit: Unit; step: number }) {
+export function GlanceCard({ summary, kind, unit, step, repCeiling }: { summary: ExerciseHistory; kind: ExerciseKind; unit: Unit; step: number; repCeiling: number }) {
   return (
     <section className="card mb-3 grid grid-cols-2 divide-x divide-line text-center">
       <Glance
@@ -14,7 +14,7 @@ export function GlanceCard({ summary, kind, unit, step }: { summary: ExerciseHis
       <Glance
         label="Start with"
         value={summary.start ? formatSet(summary.start, unit, kind) : '—'}
-        sub={startHint(summary.start, kind, step, unit)}
+        sub={startHint(summary.start, kind, { unit, step, repCeiling })}
         accent
       />
     </section>

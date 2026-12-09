@@ -22,8 +22,6 @@ export interface KindPolicy {
   metricLabels: Record<Metric, string>
   /** Label on the weight input. */
   weightFieldLabel: (unit: Unit) => string
-  /** The unit as it follows a weight change: "lb", "lb assist". */
-  weightUnitText: (unit: Unit) => string
   /** A non-zero weight, already rounded for display: "135 lb", "BW+25", "40 lb assist". */
   weightText: (amount: string, unit: Unit) => string
   /** Reps are typed in as a count, or as min:sec for a hold (stored in `reps` as seconds). */
@@ -50,7 +48,6 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     prLabels: { weight: 'Heaviest weight', reps: 'Most reps at this weight' },
     metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps' },
     weightFieldLabel: sameUnit,
-    weightUnitText: sameUnit,
     weightText: (amount, unit) => `${amount} ${unit}`,
     entry: 'reps',
     weightField: 'required',
@@ -67,7 +64,6 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     prLabels: { weight: 'Heaviest weight', reps: 'Most reps at this weight' },
     metricLabels: { topWeight: 'Top weight', maxReps: 'Most reps' },
     weightFieldLabel: (unit) => `Added ${unit}`,
-    weightUnitText: sameUnit,
     weightText: (amount) => `BW+${amount}`,
     entry: 'reps',
     weightField: 'optional',
@@ -84,7 +80,6 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     prLabels: { weight: 'Least assistance', reps: 'Most reps at this assistance' },
     metricLabels: { topWeight: 'Assistance', maxReps: 'Most reps' },
     weightFieldLabel: (unit) => `Assist ${unit}`,
-    weightUnitText: (unit) => `${unit} assist`,
     weightText: (amount, unit) => `${amount} ${unit} assist`,
     entry: 'reps',
     weightField: 'required',
@@ -101,7 +96,6 @@ const KIND_POLICY: Record<ExerciseKind, KindPolicy> = {
     prLabels: { weight: 'Heaviest weight', reps: 'Longest hold' },
     metricLabels: { topWeight: 'Top weight', maxReps: 'Longest hold' },
     weightFieldLabel: sameUnit,
-    weightUnitText: sameUnit,
     weightText: (amount, unit) => `${amount} ${unit}`,
     entry: 'duration',
     weightField: 'none',

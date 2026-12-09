@@ -81,7 +81,7 @@ export function ExerciseDetail() {
       {/* Columns keep the one-column order, so the phone layout is unchanged. */}
       <div className="@3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-x-4 @6xl:grid-cols-3">
         <div className="@3xl:row-span-2 @6xl:row-span-1">
-          <GlanceCard summary={summary} kind={kind} unit={unit} step={settings.weightStep[unit]} />
+          <GlanceCard summary={summary} kind={kind} unit={unit} step={settings.weightStep[unit]} repCeiling={settings.repCeiling} />
           <SetLogger key={`${ex.id}|${unit}`} ex={ex} summary={summary} settings={settings} today={today} />
           <TodaySets sets={summary.current} kind={kind} unit={unit} onEdit={setEditing} />
         </div>

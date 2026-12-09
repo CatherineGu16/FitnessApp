@@ -42,6 +42,7 @@ describe('exercise detail', () => {
     render(<App />)
     const startCard = (await screen.findByText('Start with')).parentElement!
     expect(within(startCard).getByText('135 lb × 9')).toBeInTheDocument()
+    expect(startCard).toHaveTextContent('Beat your weakest set by one rep')
     await waitFor(() => expect(screen.getByLabelText('lb')).toHaveValue(135))
     fireEvent.change(screen.getByLabelText('Reps'), { target: { value: '9' } })
     fireEvent.click(screen.getByRole('button', { name: LOG }))
